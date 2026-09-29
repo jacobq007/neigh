@@ -1,0 +1,347 @@
+// Sample neighbours, neighs, groups and meetups across Ahmedabad, centred on
+// Navrangpura so the expanding feed has something in every ring.
+//
+//   npm run seed        wipe the database and reseed
+//
+// Every sample account uses the password below. The one-tap demo login on the
+// welcome screen signs in as @aarav (Navrangpura).
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { db, tx, UPLOAD_DIR } from './db.js';
+import { hashPassword, makeInviteCode } from './auth.js';
+import { jitter, placeById } from './places.js';
+
+export const SAMPLE_PASSWORD = 'neighbour123';
+
+const USERS = [
+  { username: 'neighteam', name: 'Neigh Team', place: 'navrangpura', admin: true, bio: 'We build neigh. Tell us what would make your street better.', now: ['Setting up this month’s newcomers’ chai meet', 30] },
+  { username: 'aarav', name: 'Aarav Shah', place: 'navrangpura', by: 'neighteam', bio: 'Navrangpura born and raised. Chai, cricket, CG Road walks.', now: ['Looking after a very good Labrador until his family turns up', 1.5] },
+  { username: 'kunalchai', name: 'Kunal Mehta', place: 'navrangpura', by: 'neighteam', phone: '9000000011', biz: ["Kunal's Chai Kitli", 'Café'], bio: 'Cutting chai and bun maska since 2019. Two minutes from the university gate.', now: ['Chai’s on. Bun maska at 6.', 3] },
+  { username: 'meera.d', name: 'Meera Desai', place: 'naranpura', by: 'neighteam', bio: 'I post civic updates so you don’t have to hunt for them.', now: ['Chasing the corporation about the Naranpura road', 6] },
+  { username: 'zoya.walks', name: 'Zoya Qureshi', place: 'old-city', by: 'neighteam', bio: 'Pol heritage walks every Sunday. Ask me about any old door in the city.', now: ['Mapping secret doors in Khadia', 25] },
+  { username: 'ananya.runs', name: 'Ananya Iyer', place: 'satellite', by: 'neighteam', bio: 'Runner. Plant hoarder. Satellite.', now: ['Training for the Sunday 10K', 20] },
+  { username: 'riya.sings', name: 'Riya Patel', place: 'navrangpura', by: 'aarav', bio: 'Singer-songwriter. I host the Friday open mic at the kitli.', now: ['Writing a new song for Friday', 9] },
+  { username: 'dhruv.p', name: 'Dhruv Pandya', place: 'navrangpura', by: 'aarav', bio: 'Society secretary at Shanti Kunj. Garba above all else.', now: ['Garba practice every evening till Navratri', 26] },
+  { username: 'jay.c', name: 'Jay Chauhan', place: 'memnagar', by: 'aarav', bio: 'Engineering student. Hunting for a room near the university.', now: ['Room hunting near the university', 44] },
+  { username: 'priyasoven', name: 'Priya Soni', place: 'usmanpura', by: 'kunalchai', phone: '9000000055', biz: ["Priya's Oven", 'Home bakery'], bio: 'Sourdough, cakes and cookies from my home kitchen in Usmanpura.', now: ['Taking Saturday sourdough orders till Thursday', 22] },
+  { username: 'tanvi.m', name: 'Tanvi Modi', place: 'thaltej', by: 'kunalchai', phone: '9000000077', biz: ['Kitli & Co. Café', 'Café'], bio: 'Chai meets cold brew. New in Thaltej.' },
+  { username: 'harsh_t', name: 'Harsh Trivedi', place: 'ellisbridge', by: 'meera.d', phone: '9000000022', bio: 'I rent out a few flats. Direct deals only, no brokers, ever.' },
+  { username: 'rohan.cricket', name: 'Rohan Vyas', place: 'chandkheda', by: 'meera.d', bio: 'Sunday cricket captain. Always short of a wicketkeeper.', now: ['Still short of a wicketkeeper', 24] },
+  { username: 'polproject', name: 'Devansh Joshi', place: 'vastrapur', by: 'riya.sings', bio: 'Bass for The Pol Project. Indie music from Amdavad.', now: ['Looking for a drummer', 5] },
+  { username: 'farhan.clicks', name: 'Farhan Sheikh', place: 'paldi', by: 'zoya.walks', bio: 'Street photographer. Amdavad, one frame at a time.' },
+  { username: 'parmarcycles', name: 'Bhavesh Parmar', place: 'maninagar', by: 'zoya.walks', phone: '9000000033', biz: ['Parmar Cycle Works', 'Repairs'], bio: 'Cycle repairs and servicing in Maninagar since 1998.' },
+  { username: 'imran.tailor', name: 'Imran Pathan', place: 'kalupur', by: 'zoya.walks', phone: '9000000088', biz: ['Pathan Tailors', 'Tailoring'], bio: 'Third-generation tailor. Chaniya cholis, kediyu, alterations.', now: ['Booked till Navratri, a few slots left', 18] },
+  { username: 'nisha.yoga', name: 'Nisha Rana', place: 'bodakdev', by: 'ananya.runs', phone: '9000000044', biz: ['Sunrise Yoga Studio', 'Fitness'], bio: 'Small-batch yoga in Bodakdev. First class is on me.' },
+  { username: 'sneha.b', name: 'Sneha Bhatt', place: 'prahlad-nagar', by: 'ananya.runs', bio: 'I host board game nights. Catan champion, self-declared.' },
+  { username: 'kavya.homes', name: 'Kavya Nair', place: 'bopal', by: 'harsh_t', phone: '9000000066', bio: 'I run a small girls’ PG in Bopal. Safe, homely food.' },
+  { username: 'hetal.v', name: 'Hetal Vora', place: 'nikol', by: 'rohan.cricket', bio: 'Mother of two, Nikol. Always looking for good tutors and weekend plans.', now: ['Looking for a Class 6 tutor', 20] },
+];
+
+const GROUPS = [
+  { key: 'newhere', name: 'New in Amdavad', icon: 'cup', category: 'Hangouts', place: 'navrangpura', by: 'neighteam', desc: 'For anyone who just moved here. A monthly chai meet, no agenda, no pressure. Come once and you’ll know five neighbours.', members: ['aarav', 'jay.c', 'kunalchai', 'priyasoven', 'dhruv.p'] },
+  { key: 'walkers', name: 'Navrangpura Morning Walkers', icon: 'footsteps', category: 'Fitness', place: 'navrangpura', by: 'dhruv.p', desc: '6:15 AM every day from the stadium gate. Any pace, chai after.', members: ['aarav', 'kunalchai', 'meera.d', 'riya.sings', 'priyasoven'] },
+  { key: 'garba', name: 'Navratri Garba Practice', icon: 'dandiya', category: 'Dance', place: 'navrangpura', by: 'dhruv.p', desc: 'Evening practice at the Shanti Kunj ground till Navratri. Beginners very welcome.', members: ['aarav', 'riya.sings', 'jay.c', 'meera.d', 'priyasoven', 'tanvi.m', 'sneha.b'] },
+  { key: 'books', name: 'Books & Chai Club', icon: 'book', category: 'Books', place: 'navrangpura', by: 'kunalchai', desc: 'One Sunday a month at the kitli. Bring whatever you’re reading, in any language.', members: ['aarav', 'riya.sings', 'meera.d', 'zoya.walks', 'jay.c'] },
+  { key: 'indie', name: 'Amdavad Indie Music', icon: 'music', category: 'Music', place: 'vastrapur', by: 'polproject', desc: 'Musicians and people who love live music. Gigs, jams, open mics, gear swaps.', members: ['riya.sings', 'aarav', 'farhan.clicks', 'sneha.b', 'tanvi.m', 'jay.c'] },
+  { key: 'heritage', name: 'Pol Heritage Walkers', icon: 'columns', category: 'Heritage', place: 'old-city', by: 'zoya.walks', desc: 'Early-morning walks through the pols of the old city. Stories, stepwells and snacks.', members: ['farhan.clicks', 'imran.tailor', 'meera.d', 'aarav', 'ananya.runs'] },
+  { key: 'photo', name: 'Amdavad Street Photographers', icon: 'camera', category: 'Art', place: 'paldi', by: 'farhan.clicks', desc: 'Photo walks, critiques and the occasional exhibition. Phones count as cameras.', members: ['zoya.walks', 'polproject', 'ananya.runs'] },
+  { key: 'plants', name: 'Plant Parents Amdavad', icon: 'leaf', category: 'Nature', place: 'satellite', by: 'ananya.runs', desc: 'Cuttings, swaps, and “why is my money plant yellow” questions.', members: ['nisha.yoga', 'sneha.b', 'priyasoven', 'hetal.v'] },
+  { key: 'boardgames', name: 'Board Game Nights', icon: 'dice', category: 'Hangouts', place: 'prahlad-nagar', by: 'sneha.b', desc: 'Weekly games in Prahlad Nagar. Newcomers get the rules explained twice.', members: ['ananya.runs', 'jay.c', 'tanvi.m', 'polproject'] },
+  { key: 'cricket', name: 'Sunday Cricket – Chandkheda', icon: 'bat', category: 'Sports', place: 'chandkheda', by: 'rohan.cricket', desc: 'Tennis-ball cricket every Sunday at 7 AM. We always need players.', members: ['hetal.v', 'jay.c'] },
+];
+
+// Times: hours ago for when something was posted; IST wall-clock for meetups.
+const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+const IST_MIN = 330;
+function istDay(days, hh, mm = 0) {
+  const ist = new Date(Date.now() + IST_MIN * 60e3);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + days, hh, mm) - IST_MIN * 60e3).toISOString();
+}
+function nextDow(dow, hh, mm = 0) {
+  const ist = new Date(Date.now() + IST_MIN * 60e3);
+  const days = (dow - ist.getUTCDay() + 7) % 7 || 7;
+  return istDay(days, hh, mm);
+}
+const daysBefore = (iso, d) => new Date(new Date(iso).getTime() - d * 864e5).toISOString();
+
+// A casual meet in the munch tradition: public place, pay your own, first-timers welcome.
+const meet = (o) => ({ style: 'meet', pay_own: true, first_timers: true, ...o });
+
+const POSTS = [
+  // ── Navrangpura ─────────────────────────────────────────────
+  { key: 'labrador', by: 'aarav', type: 'post', place: 'navrangpura', ago: 1.5, nods: 14,
+    text: 'Found a brown Labrador with a red collar near the Navrangpura post office. He’s safe and very happy at my place. If he’s yours, or you know whose, chime in here.',
+    chimes: [['meera.d', 'Sharing this with the Naranpura society group.'], ['dhruv.p', 'I think he belongs to someone in Block B at Shanti Kunj. Checking now.'], ['riya.sings', 'Thank you for looking after him.']] },
+  { by: 'kunalchai', type: 'business', place: 'navrangpura', ago: 3, nods: 22, title: '2-for-1 cutting chai for students after 5 PM',
+    text: 'Show your college ID, valid all week. Fresh bun maska comes off the tawa at 6. No app, no delivery fee, just walk in.',
+    chimes: [['jay.c', 'Coming with the whole hostel floor.'], ['aarav', 'Best bun maska on this side of the river. Not even close.']] },
+  { by: 'dhruv.p', type: 'news', place: 'navrangpura', ago: 5, alert: true, nods: 31,
+    text: 'Water supply cut on Thursday, 10 AM to 4 PM. Pipeline repair on the stadium-side lanes. Store water on Wednesday night. I’ll post here the moment supply is back.',
+    chimes: [['priyasoven', 'Thanks for the heads-up, Dhruv.']] },
+  { by: 'aarav', type: 'post', place: 'navrangpura', ago: 8, nods: 17,
+    text: 'Whoever painted the new mural opposite the university wall: thank you. Walked past it three times today.' },
+  { by: 'aarav', type: 'news', place: 'navrangpura', ago: 10, nods: 40,
+    text: 'CG Road night food street is back this weekend. Stalls from 7 PM till midnight near Swastik char rasta. Parking will be chaos, take the metro. The pav bhaji uncle from last year is confirmed.',
+    chimes: [['kunalchai', 'We’ll have a chai stall there too.'], ['jay.c', 'Saturday plan sorted.']] },
+  { by: 'dhruv.p', type: 'post', place: 'navrangpura', group: 'walkers', ago: 11, nods: 9,
+    text: 'Tomorrow, 6:15 AM, usual gate. It’s getting humid, so carry water. New faces welcome, we walk at chatting speed.' },
+  { by: 'harsh_t', type: 'rental', place: 'navrangpura', ago: 14, nods: 12, title: '2 BHK near Navrangpura Metro', price: 22000, bhk: '2 BHK', furnishing: 'Semi-furnished', available: 'From 1 Nov', tenants: 'Family',
+    text: '3rd floor with lift, covered parking, 5-minute walk to the metro. Morning sun in both bedrooms. Straight from the owner, zero brokerage.',
+    chimes: [['jay.c', 'Would you consider two students?'], ['harsh_t', 'Prefer a family for this one, but I have a 1 BHK in Ellisbridge. It’s on my profile.']] },
+  { key: 'openmic', by: 'riya.sings', type: 'event', place: 'navrangpura', group: 'indie', ago: 20, nods: 35, title: 'Friday Open Mic at the Kitli',
+    starts: nextDow(5, 20), repeat: 'weekly', extra: meet({ style: 'event', venue: "Kunal's Chai Kitli, Navrangpura", find_us: 'Stage corner by the tea counter. The sign-up sheet is on the first table.', capacity: 30 }),
+    text: 'Bring a song, a poem, a joke, or just your ears. Eight slots, claim yours below. First time on a stage? This is the kindest room in the city.',
+    going: ['aarav', 'kunalchai', 'jay.c', 'polproject', 'sneha.b', 'meera.d', 'tanvi.m'], maybe: ['farhan.clicks', 'dhruv.p'],
+    went: [[7, ['aarav', 'kunalchai', 'jay.c', 'polproject', 'meera.d', 'dhruv.p']], [14, ['aarav', 'kunalchai', 'polproject', 'sneha.b']]],
+    chimes: [['polproject', 'Slot 1 please. Bringing a new song.'], ['jay.c', 'Slot 4. First time ever, be nice.'], ['riya.sings', 'You’ve both got it.']] },
+  { by: 'riya.sings', type: 'post', place: 'navrangpura', ago: 23, nods: 26,
+    text: 'Practising on the terrace tonight. Advance apologies to Block C.',
+    chimes: [['dhruv.p', 'Block C secretary here. Nobody is complaining.']] },
+  { key: 'garba', by: 'dhruv.p', type: 'event', place: 'navrangpura', group: 'garba', ago: 26, nods: 44, title: 'Garba practice at Shanti Kunj',
+    starts: istDay(1, 20, 30), repeat: 'daily', extra: meet({ venue: 'Shanti Kunj Society ground, Navrangpura', find_us: 'Come in through the side gate. The music will find you.', pay_own: false }),
+    text: 'Every evening till Navratri. We teach the basic 2-taali and 3-taali steps from scratch. Comfortable shoes, water bottle, that’s it.',
+    going: ['aarav', 'riya.sings', 'jay.c', 'meera.d', 'priyasoven', 'sneha.b', 'tanvi.m', 'ananya.runs', 'kunalchai'],
+    went: [[2, ['aarav', 'riya.sings', 'jay.c', 'meera.d', 'priyasoven', 'tanvi.m']], [3, ['aarav', 'riya.sings', 'meera.d', 'sneha.b']], [4, ['riya.sings', 'priyasoven', 'jay.c']]] },
+  { by: 'neighteam', type: 'post', place: 'navrangpura', ago: 30, nods: 58,
+    text: 'Welcome to neigh. Your neighbourhood, minus the noise. No reels, no brokers, no commissions. Just what’s actually happening around you, starting right here in Navrangpura.',
+    chimes: [['aarav', 'Handing my keys to the whole society.'], ['zoya.walks', 'The old city is coming for you.']] },
+  { by: 'jay.c', type: 'post', place: 'navrangpura', ago: 44, nods: 6,
+    text: 'Looking for a flatmate near the university side. Budget 7 to 9k. Non-smoker, quiet, and I make a decent dal.',
+    chimes: [['harsh_t', 'Sent you a message about a place in Ellisbridge.']] },
+  { by: 'kunalchai', type: 'event', place: 'navrangpura', group: 'books', ago: 50, nods: 19, title: 'Books & Chai',
+    starts: nextDow(0, 17, 30), repeat: 'monthly', extra: meet({ venue: "Kunal's Chai Kitli, Navrangpura", find_us: 'Look for the stack of books on the long bench.' }),
+    text: 'Bring the best thing you read this month, in any language, and tell us about it in two minutes. First cutting chai is on the house.',
+    going: ['aarav', 'riya.sings', 'meera.d', 'zoya.walks'],
+    went: [[35, ['aarav', 'riya.sings', 'meera.d', 'zoya.walks', 'jay.c']]] },
+  { key: 'chaimeet', by: 'neighteam', type: 'event', place: 'navrangpura', group: 'newhere', ago: 52, nods: 27, title: 'Newcomers’ chai meet',
+    starts: nextDow(6, 17), repeat: 'monthly', extra: meet({ venue: "Kunal's Chai Kitli, Navrangpura", find_us: 'Look for the table with the orange neigh card. Aarav will introduce you around.', capacity: 14 }),
+    text: 'New to the area, or new to neigh? Come have one cutting chai with the people who live around you. No agenda, no speeches, leave whenever you like.',
+    going: ['aarav', 'jay.c', 'dhruv.p', 'priyasoven', 'hetal.v', 'kavya.homes'], maybe: ['tanvi.m'],
+    went: [[28, ['aarav', 'jay.c', 'dhruv.p', 'priyasoven', 'kunalchai']]] },
+
+  // ── Within 3 km ─────────────────────────────────────────────
+  { by: 'meera.d', type: 'news', place: 'naranpura', ago: 6, nods: 21,
+    text: 'Road digging on Naranpura main road till Sunday. Traffic is diverted through the inner lane near Vijay char rasta. Leave 10 minutes early if you’re heading to the university.' },
+  { by: 'jay.c', type: 'post', place: 'memnagar', ago: 9, nods: 4,
+    text: 'Memnagar people: is there a badminton court that isn’t booked out every single evening?',
+    chimes: [['meera.d', 'Try the community hall courts before 7 AM.'], ['ananya.runs', 'Satellite has one that’s usually free on weekdays.']] },
+  { key: 'sourdough', by: 'priyasoven', type: 'business', place: 'usmanpura', ago: 22, nods: 33, title: 'Fresh sourdough every Saturday',
+    text: 'Pre-order by Thursday night. Classic, garlic-herb and jowar multigrain. Pick up from Usmanpura or I deliver within 3 km. No app commission means better prices for you.',
+    chimes: [['aarav', 'The garlic-herb one is dangerous.'], ['riya.sings', 'Ordered two.']] },
+  { key: 'ewaste', by: 'meera.d', type: 'news', place: 'naranpura', ago: 27, nods: 18,
+    text: 'E-waste drive this Sunday, 9 AM to 1 PM at the Naranpura community hall. Old phones, chargers, batteries, cables. Everything goes to a certified recycler.' },
+  { by: 'priyasoven', type: 'event', place: 'usmanpura', ago: 30, nods: 15, title: 'Kids’ baking workshop',
+    starts: istDay(6, 16, 0), extra: { style: 'event', venue: "Priya's Oven, Usmanpura", capacity: 10, first_timers: true },
+    price: 499, text: 'Ages 6 to 12, two hours, everything provided. Kids take home a box of what they bake.', going: ['hetal.v', 'meera.d'] },
+  { by: 'farhan.clicks', type: 'post', place: 'paldi', ago: 48, nods: 47,
+    text: 'Golden hour on the Sabarmati riverfront yesterday. Some evenings this city just shows off.',
+    chimes: [['zoya.walks', 'Frame it.'], ['polproject', 'Album cover material.']] },
+  { by: 'harsh_t', type: 'rental', place: 'ellisbridge', ago: 70, nods: 11, title: '1 BHK in Ellisbridge, walk to Law Garden', price: 14500, bhk: '1 BHK', furnishing: 'Furnished', available: 'Immediately', tenants: 'Bachelors OK',
+    text: 'Fully furnished, AC in the bedroom, water round the clock. I live downstairs, so repairs actually get done. Zero brokerage.' },
+  { key: 'pg', by: 'harsh_t', type: 'rental', place: 'naranpura', ago: 96, nods: 8, title: 'Girls’ PG in Naranpura, 2 beds free', price: 8500, bhk: 'PG', furnishing: 'Furnished', available: 'Immediately', tenants: 'Girls',
+    text: 'Twin sharing, home-cooked Gujarati thali twice a day, Wi-Fi, 10 minutes to the university. Parents are welcome to visit first.' },
+
+  // ── Within 6 km ─────────────────────────────────────────────
+  { key: 'drummer', by: 'polproject', type: 'post', place: 'vastrapur', group: 'indie', ago: 5, nods: 23,
+    text: 'The Pol Project is looking for a drummer. Jams on Tuesdays and Thursdays in Vastrapur. Originals, a bit of folk, a lot of fun. Chime in if you’re in.',
+    chimes: [['riya.sings', 'Telling the open mic crowd.']] },
+  { key: 'choli', by: 'imran.tailor', type: 'business', place: 'kalupur', ago: 18, nods: 29, title: 'Navratri special: chaniya choli stitched in 5 days',
+    text: 'Bring your fabric, we handle the rest. Mirror work, kediyu for men, alterations. Book your slot early, the queue grows every day now.' },
+  { key: 'doors', by: 'zoya.walks', type: 'post', place: 'old-city', group: 'heritage', ago: 25, nods: 38,
+    text: 'Every pol has a secret door. Found three new ones in Khadia this week. On Sunday’s walk I’ll show you where.',
+    chimes: [['farhan.clicks', 'Bringing the camera.'], ['aarav', 'I’m in.']] },
+  { by: 'parmarcycles', type: 'business', place: 'maninagar', ago: 28, nods: 12, title: 'Free tyre and brake check this weekend',
+    text: 'Kids’ cycles, gearless, geared, bring any. Takes 10 minutes. Honest prices if anything needs fixing.' },
+  { key: 'heritage', by: 'zoya.walks', type: 'event', place: 'old-city', group: 'heritage', ago: 40, nods: 41, title: 'Sunrise walk through the pols',
+    starts: nextDow(0, 7, 0), repeat: 'weekly', price: 200, extra: meet({ pay_own: false, venue: 'Manek Chowk', find_us: 'Under the clock tower. I’ll be the one in a yellow cap.', capacity: 20 }),
+    text: 'Two hours through the pols: carved havelis, chabutras, a stepwell most people walk past. We finish with khaman at the corner shop.',
+    going: ['aarav', 'farhan.clicks', 'meera.d', 'ananya.runs', 'imran.tailor'],
+    went: [[7, ['aarav', 'farhan.clicks', 'meera.d', 'ananya.runs', 'imran.tailor']], [14, ['farhan.clicks', 'meera.d']]] },
+  { key: 'yoga', by: 'nisha.yoga', type: 'business', place: 'bodakdev', ago: 44, nods: 20, title: 'Your first yoga class is free',
+    text: 'Hatha and breathwork, batches of eight at most. Sunrise batch at 6 AM, women-only batch at 7:30 AM. Just message and show up.' },
+  { by: 'ananya.runs', type: 'event', place: 'satellite', group: 'plants', ago: 46, nods: 16, title: 'Plant swap at the Satellite community garden',
+    starts: nextDow(6, 10, 0), extra: meet({ pay_own: false, venue: 'Community garden, Satellite', find_us: 'By the neem tree near the garden gate.' }),
+    text: 'Bring cuttings, pots or seeds. Take something home. Tea is on us.', going: ['nisha.yoga', 'sneha.b', 'hetal.v'] },
+  { key: 'gig', by: 'polproject', type: 'event', place: 'vastrapur', group: 'indie', ago: 52, nods: 62, title: 'The Pol Project live by Vastrapur Lake',
+    starts: istDay(9, 19, 0), extra: { style: 'event', venue: 'Vastrapur Lake open-air theatre', find_us: 'Stage side, left of the steps.' },
+    text: 'Our first proper gig. Free entry. Six originals and one Gujarati folk cover you will definitely know.',
+    going: ['riya.sings', 'aarav', 'farhan.clicks', 'sneha.b', 'tanvi.m', 'jay.c', 'ananya.runs', 'kunalchai'], maybe: ['meera.d', 'zoya.walks'] },
+  { by: 'sneha.b', type: 'event', place: 'prahlad-nagar', group: 'boardgames', ago: 60, nods: 14, title: 'Board game night',
+    starts: istDay(4, 19, 30), repeat: 'weekly', price: 150,
+    extra: meet({ pay_own: false, venue: 'Dice & Brew café, 2nd floor, Prahlad Nagar', find_us: 'Ask at the counter for the neigh table.', venue_private: true, capacity: 16 }),
+    text: 'Catan and Codenames this week. Price includes a drink. Beginners get their own table and a patient explainer.',
+    going: ['ananya.runs', 'jay.c', 'tanvi.m'], went: [[7, ['ananya.runs', 'jay.c', 'tanvi.m', 'polproject']]] },
+  { by: 'harsh_t', type: 'rental', place: 'satellite', ago: 80, nods: 7, title: 'Shop for rent on Satellite main road', price: 45000, bhk: 'Shop', furnishing: 'Unfurnished', available: 'Immediately', tenants: 'Commercial',
+    text: '350 sq ft, ground floor, good footfall, shutter and washroom. Deal directly with me.' },
+  { by: 'farhan.clicks', type: 'event', place: 'old-city', group: 'photo', ago: 90, nods: 22, title: 'Photo walk: the old city at dawn',
+    starts: istDay(11, 6, 15), extra: meet({ pay_own: false, venue: 'Teen Darwaza', find_us: 'Under the middle arch.' }),
+    text: 'Phones welcome. We end with a quick critique over chai.', going: ['zoya.walks', 'polproject'] },
+
+  // ── Across the city ─────────────────────────────────────────
+  { by: 'tanvi.m', type: 'business', place: 'thaltej', ago: 12, nods: 27, title: 'Kitli & Co. is now open in Thaltej',
+    text: 'Masala chai cold brew, khakhra platters, and a quiet corner for working. Show this neigh for 10% off your first week.' },
+  { key: 'tutor', by: 'hetal.v', type: 'post', place: 'nikol', ago: 20, nods: 5,
+    text: 'Looking for a Gujarati and Maths tutor for my son in Class 6, in Nikol. Home tuition preferred, weekday evenings. Recommendations welcome.',
+    chimes: [['meera.d', 'Passed this on in Naranpura. A retired teacher on our street might be interested.']] },
+  { by: 'rohan.cricket', type: 'event', place: 'chandkheda', group: 'cricket', ago: 24, nods: 13, title: 'Sunday tennis-ball cricket',
+    starts: nextDow(0, 7, 0), repeat: 'weekly', extra: meet({ pay_own: false, venue: 'Chandkheda ground', find_us: 'Near the water tank. We’re the ones arguing about the last over.', capacity: 22 }),
+    text: 'Friendly match, 12 overs a side. Bring your own water. Wicketkeepers especially wanted.',
+    going: ['hetal.v', 'jay.c'], went: [[7, ['hetal.v', 'jay.c']]] },
+  { by: 'kavya.homes', type: 'rental', place: 'bopal', ago: 36, nods: 9, title: 'Girls’ PG in Bopal, 2 beds free', price: 7500, bhk: 'PG', furnishing: 'Furnished', available: 'Immediately', tenants: 'Girls',
+    text: 'Three meals, laundry, CCTV at the gate, 5 minutes to the BRTS stop. Visit anytime before booking.' },
+  { by: 'ananya.runs', type: 'event', place: 'science-city', ago: 72, nods: 30, title: 'Sunday 10K community run',
+    starts: istDay(6, 5, 45), extra: { style: 'event', venue: 'Science City road, main gate', first_timers: true },
+    text: 'All paces. Water points at 3K and 7K. Stretching session after.', going: ['nisha.yoga', 'sneha.b', 'aarav'] },
+  { by: 'rohan.cricket', type: 'news', place: 'motera', ago: 30, nods: 19,
+    text: 'Match-day traffic near Motera. Barricades go up around 4 PM, so avoid the stadium road after that. Use the Sabarmati side road or take the metro.' },
+];
+
+// Word travelling: who passed which neigh on, and how many hours ago.
+const PASSES = [
+  ['riya.sings', 'gig', 20], ['sneha.b', 'gig', 40], ['aarav', 'heritage', 12], ['aarav', 'doors', 18],
+  ['farhan.clicks', 'doors', 20], ['meera.d', 'tutor', 10], ['dhruv.p', 'ewaste', 20], ['kunalchai', 'sourdough', 15],
+  ['jay.c', 'drummer', 3], ['ananya.runs', 'yoga', 30], ['zoya.walks', 'choli', 12], ['meera.d', 'labrador', 1],
+  ['zoya.walks', 'labrador', 0.5], ['priyasoven', 'chaimeet', 20], ['jay.c', 'pg', 60],
+];
+
+const rng = (() => {
+  let s = 20260929;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+})();
+const shuffled = (list) => list.map((x) => [rng(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+
+export function seed() {
+  const hash = hashPassword(SAMPLE_PASSWORD);
+  const ids = {};
+  const home = {};
+  tx(() => {
+    const insertUser = db.prepare(
+      `INSERT INTO users (username, name, password_hash, bio, phone, place_id, lat, lng, is_business, business_name,
+        business_category, now_text, now_at, invite_code, invited_by, is_admin, is_sample, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+    );
+    USERS.forEach((u, i) => {
+      const p = placeById(u.place);
+      const at = jitter(p.lat, p.lng, 250);
+      const info = insertUser.run(
+        u.username, u.name, hash, u.bio || '', u.phone || null, p.id, at.lat, at.lng,
+        u.biz ? 1 : 0, u.biz?.[0] ?? null, u.biz?.[1] ?? null, u.now?.[0] ?? null, u.now ? hoursAgo(u.now[1]) : null,
+        makeInviteCode(u.username), u.by ? ids[u.by] : null, u.admin ? 1 : 0, hoursAgo(24 * (60 - i * 2))
+      );
+      ids[u.username] = Number(info.lastInsertRowid);
+      home[u.username] = at;
+    });
+
+    const groupIds = {};
+    for (const g of GROUPS) {
+      const p = placeById(g.place);
+      const info = db
+        .prepare('INSERT INTO community_groups (name, description, icon, category, place_id, lat, lng, creator_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(g.name, g.desc, g.icon, g.category, p.id, p.lat, p.lng, ids[g.by], hoursAgo(24 * 20));
+      groupIds[g.key] = Number(info.lastInsertRowid);
+      db.prepare("INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)").run(groupIds[g.key], ids[g.by], hoursAgo(24 * 20));
+      g.members.forEach((m, i) =>
+        db.prepare('INSERT INTO group_members (group_id, user_id, joined_at) VALUES (?, ?, ?)').run(groupIds[g.key], ids[m], hoursAgo(24 * (18 - i * 2) + 5))
+      );
+    }
+
+    const everyone = Object.values(ids);
+    const note = db.prepare(
+      'INSERT INTO notifications (user_id, actor_id, kind, post_id, group_id, body, read, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const postIds = {};
+    const postInfo = {};
+
+    for (const p of POSTS) {
+      const place = placeById(p.place);
+      const pt = jitter(place.lat, place.lng, 750);
+      const extra = { ...(p.extra || {}) };
+      if (p.type === 'news') extra.alert = !!p.alert;
+      if (p.type === 'event') extra.repeat = p.repeat || null;
+      if (p.type === 'rental') Object.assign(extra, { bhk: p.bhk, furnishing: p.furnishing, available: p.available, tenants: p.tenants });
+      const created = hoursAgo(p.ago);
+      const info = db
+        .prepare(
+          `INSERT INTO posts (user_id, type, text, title, price, starts_at, extra, lat, lng, place_id, group_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(ids[p.by], p.type, p.text || '', p.title || null, p.price ?? null, p.starts || null,
+          JSON.stringify(extra), pt.lat, pt.lng, place.id, p.group ? groupIds[p.group] : null, created);
+      const postId = Number(info.lastInsertRowid);
+      if (p.key) postIds[p.key] = postId;
+      postInfo[postId] = p;
+      const author = ids[p.by];
+      const others = everyone.filter((id) => id !== author);
+
+      const nodders = shuffled(others).slice(0, Math.min(p.nods || 0, others.length));
+      nodders.forEach((uid, i) => {
+        const at = hoursAgo(p.ago * (1 - (i + 1) / (nodders.length + 2)));
+        db.prepare('INSERT INTO likes (post_id, user_id, created_at) VALUES (?, ?, ?)').run(postId, uid, at);
+        if (i < 3) note.run(author, uid, 'nod', postId, null, 'nodded at your neigh', 1, at);
+      });
+      // "Seen by": most of the neighbourhood, more for popular neighs.
+      shuffled(others)
+        .slice(0, Math.max(nodders.length, Math.round(others.length * (0.55 + rng() * 0.4))))
+        .forEach((uid) => db.prepare('INSERT OR IGNORE INTO post_views (post_id, user_id, created_at) VALUES (?, ?, ?)').run(postId, uid, created));
+      for (const [status, list] of [['going', p.going || []], ['maybe', p.maybe || []]]) {
+        list.forEach((u, i) => {
+          const at = hoursAgo(p.ago * (1 - (i + 1) / (list.length + 2)));
+          db.prepare('INSERT INTO rsvps (post_id, user_id, status, created_at) VALUES (?, ?, ?, ?)').run(postId, ids[u], status, at);
+          if (status === 'going' && i < 2) note.run(author, ids[u], 'rsvp', postId, null, `is going to ${p.title}`, 1, at);
+        });
+      }
+      // Past occurrences of repeating meetups, and who showed up.
+      for (const [daysAgo, people] of p.went || []) {
+        const occurrence = daysBefore(p.starts, daysAgo);
+        if (new Date(occurrence).getTime() > Date.now()) continue; // attendance is only ever in the past
+        for (const u of people) {
+          db.prepare('INSERT OR IGNORE INTO checkins (post_id, user_id, occurrence, created_at) VALUES (?, ?, ?, ?)').run(
+            postId, ids[u], occurrence, new Date(new Date(occurrence).getTime() + 30 * 60e3).toISOString()
+          );
+        }
+      }
+      (p.chimes || []).forEach(([u, text], i) => {
+        const at = hoursAgo(p.ago * (1 - (i + 1) / ((p.chimes.length || 1) + 1.5)));
+        db.prepare('INSERT INTO comments (post_id, user_id, text, created_at) VALUES (?, ?, ?, ?)').run(postId, ids[u], text, at);
+        if (ids[u] !== author) note.run(author, ids[u], 'chime', postId, null, `chimed in: ${text.slice(0, 80)}`, 1, at);
+      });
+    }
+
+    for (const [who, key, ago] of PASSES) {
+      const postId = postIds[key];
+      const at = hoursAgo(Math.min(ago, postInfo[postId].ago * 0.9));
+      db.prepare('INSERT INTO passes (post_id, user_id, lat, lng, created_at) VALUES (?, ?, ?, ?, ?)').run(
+        postId, ids[who], home[who].lat, home[who].lng, at
+      );
+      note.run(ids[postInfo[postId].by], ids[who], 'pass', postId, null, 'passed on your neigh', 1, at);
+    }
+
+    // Leave the demo account's recent activity unread so the badge shows.
+    note.run(ids.aarav, ids['jay.c'], 'joined', null, null, 'joined neigh with your key', 0, hoursAgo(0.8));
+    note.run(ids.aarav, ids['dhruv.p'], 'meetup', postIds.garba, groupIds.garba, 'is hosting a meetup in Navratri Garba Practice', 0, hoursAgo(26));
+    db.prepare('UPDATE notifications SET read = 0 WHERE user_id = ? AND created_at > ?').run(ids.aarav, hoursAgo(4));
+  });
+  console.log(`Seeded ${USERS.length} neighbours, ${GROUPS.length} groups, ${POSTS.length} neighs, ${PASSES.length} passes.`);
+}
+
+function reset() {
+  tx(() => {
+    for (const t of ['notifications', 'post_views', 'checkins', 'passes', 'rsvps', 'comments', 'likes', 'posts', 'group_members', 'community_groups', 'users']) {
+      db.exec(`DELETE FROM ${t}`);
+    }
+  });
+  for (const f of fs.readdirSync(UPLOAD_DIR)) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv.includes('--reset')) reset();
+  if (db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
+    console.log('Database already has data. Use `npm run seed` to wipe and reseed.');
+  } else {
+    seed();
+  }
+}

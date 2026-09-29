@@ -1,0 +1,32 @@
+{
+  "name": "neigh",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Neigh — the invite-only social app for what's happening in your neighbourhood.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c magenta,cyan \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node --watch-path=server --disable-warning=ExperimentalWarning server/index.js --dev --port=4000",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "seed": "node --disable-warning=ExperimentalWarning server/seed.js --reset",
+    "create-admin": "node --disable-warning=ExperimentalWarning server/create-admin.js"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "multer": "^2.4.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.1.1",
+    "concurrently": "^10.0.5",
+    "leaflet": "1.9",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-router-dom": "^7.18.4",
+    "vite": "^8.3.1"
+  }
+}

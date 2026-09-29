@@ -1,0 +1,9 @@
+{
+  "name": "neigh — your neighbourhood",
+  "short_name": "neigh",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ff5a36",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
