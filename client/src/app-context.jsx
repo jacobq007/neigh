@@ -49,6 +49,8 @@ export function AppProvider({ children }) {
     setViewState(null);
     try {
       sessionStorage.removeItem(VIEW_KEY);
+      // Market filters belong to whoever set them.
+      for (const k of Object.keys(sessionStorage)) if (k.startsWith('neigh.market')) sessionStorage.removeItem(k);
     } catch {}
   }, []);
 

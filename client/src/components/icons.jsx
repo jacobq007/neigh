@@ -74,6 +74,28 @@ export const ICONS = {
   auto: [C(12, 12, 8), P('M12 4a8 8 0 0 1 0 16z', { fill: 'currentColor', stroke: 'none' })],
   device: [P('M7.5 3.5h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z'), P('M10.5 17.5h3')],
   expand: [P('M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15')],
+  minus: [P('M5 12h14')],
+  list: [P('M9 6.5h10.5M9 12h10.5M9 17.5h10.5'), C(4.8, 6.5, 1.1, DOT), C(4.8, 12, 1.1, DOT), C(4.8, 17.5, 1.1, DOT)],
+  grid: [P('M4.5 6a1.5 1.5 0 0 1 1.5-1.5h3.5A1.5 1.5 0 0 1 11 6v3.5A1.5 1.5 0 0 1 9.5 11H6a1.5 1.5 0 0 1-1.5-1.5zM13 6a1.5 1.5 0 0 1 1.5-1.5H18A1.5 1.5 0 0 1 19.5 6v3.5A1.5 1.5 0 0 1 18 11h-3.5A1.5 1.5 0 0 1 13 9.5zM4.5 14.5A1.5 1.5 0 0 1 6 13h3.5a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18zM13 14.5a1.5 1.5 0 0 1 1.5-1.5H18a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5h-3.5A1.5 1.5 0 0 1 13 18z')],
+  bookmark: [P('M6.5 4h11v16l-5.5-3.8L6.5 20z')],
+  directions: [P('M12 3.2 20.8 12 12 20.8 3.2 12z'), P('M9.5 14.2v-2.7a1 1 0 0 1 1-1h4.2'), P('M13 8.6l1.9 1.9-1.9 1.9')],
+
+  // Market
+  tag: [P('M3.5 12.2V5A1.5 1.5 0 0 1 5 3.5h7.2l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-7 7a1.5 1.5 0 0 1-2.1 0z'), C(8, 8, 1.5)],
+  water: [P('M12 3.5s6 6.4 6 10.5a6 6 0 0 1-12 0c0-4.1 6-10.5 6-10.5z')],
+  bolt: [P('M13 3 5.5 13.5H11l-1 7.5 7.5-10.5H12z')],
+  car: [P('M5 16.5V12l1.8-4.2A2 2 0 0 1 8.6 6.5h6.8a2 2 0 0 1 1.8 1.3L19 12v4.5'), P('M3.5 16.5h17'), C(7.5, 16.5, 1.8), C(16.5, 16.5, 1.8)],
+  flame: [P('M12 21a6 6 0 0 0 6-6c0-4-3-5.5-3-9-2.5 1.5-4 3.5-4 6-1-1-1.5-2-1.5-3.5C7.5 10 6 12.5 6 15a6 6 0 0 0 6 6z')],
+  paw: [C(7, 10, 1.7), C(10.5, 6.5, 1.7), C(14.5, 6.5, 1.7), C(17.5, 10, 1.7), P('M8.5 17.5c0-2.5 1.6-4.5 3.5-4.5s3.5 2 3.5 4.5c0 1.5-1.5 2-3.5 2s-3.5-.5-3.5-2z')],
+  sofa: [P('M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3'), P('M3.5 12.5a1.5 1.5 0 0 1 3 0V14h11v-1.5a1.5 1.5 0 0 1 3 0V17a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1z'), P('M6 18v2M18 18v2')],
+  stairs: [P('M3.5 19.5h5v-5h5v-5h5v-5h2')],
+  door: [P('M6.5 20.5V4.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16'), P('M4 20.5h16'), C(14.5, 12.5, 1, DOT)],
+  hand: [P('M8 12.5V6.8a1.4 1.4 0 0 1 2.8 0V11'), P('M10.8 10.5V5.4a1.4 1.4 0 0 1 2.8 0v5.1'), P('M13.6 10.5V6.6a1.4 1.4 0 0 1 2.8 0v5.9'), P('M16.4 11a1.4 1.4 0 0 1 2.8 0v2.8a6.7 6.7 0 0 1-6.7 6.7h-.6a6 6 0 0 1-5-2.7l-2.4-3.6a1.5 1.5 0 0 1 2.4-1.8L8 13.8')],
+  gift: [P('M4.5 9.5h15v3h-15z'), P('M5.5 12.5v7h13v-7'), P('M12 9.5v10'), P('M12 9.5c-1.4-3.6-4.8-4.3-4.8-2.1 0 1.4 2 2.1 4.8 2.1zM12 9.5c1.4-3.6 4.8-4.3 4.8-2.1 0 1.4-2 2.1-4.8 2.1z')],
+  stamp: [C(12, 12, 8.5, { strokeDasharray: '2.2 2.4' }), P('M8.5 12.3l2.4 2.4 4.6-4.9')],
+  hash: [P('M10 4 8.5 20M15.5 4 14 20M5 9h15M4 15h15')],
+  chart: [P('M4.5 19.5h15'), P('M7.5 16v-3.5M11.5 16V8.5M15.5 16v-5.5M19.5 16V5.5', { strokeWidth: 2.4 })],
+  swap: [P('M4.5 8.5h13'), P('M14.5 5.5l3 3-3 3'), P('M19.5 15.5h-13'), P('M9.5 12.5l-3 3 3 3')],
 
   // Group marks
   circle: [C(12, 12, 8), C(12, 12, 3.2)],
@@ -98,7 +120,7 @@ ICONS.spark = ICONS.sparkle;
 export const GROUP_ICONS = ['circle', 'music', 'dandiya', 'footsteps', 'book', 'cup', 'leaf', 'camera', 'dice', 'bat', 'columns', 'code', 'kite', 'palette', 'bike', 'users', 'food', 'spark'];
 
 // Each kind of neigh gets a mark, used on filters, pins and kickers.
-export const KIND_ICON = { post: 'wave', news: 'news', event: 'ticket', meet: 'cup', rental: 'house', business: 'shop' };
+export const KIND_ICON = { post: 'wave', news: 'news', event: 'ticket', meet: 'cup', rental: 'house', item: 'tag', business: 'shop' };
 
 function toReact([tag, attrs, children], key) {
   return createElement(tag, { key, ...attrs }, children ? children.map(toReact) : undefined);

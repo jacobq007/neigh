@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, withCenter } from '../api.js';
 import { useApp } from '../app-context.jsx';
-import { fullStamp, haptic, km, plural, rupees, timeAgo, waLink } from '../lib/format.js';
+import { fullStamp, haptic, km, plural, timeAgo } from '../lib/format.js';
 import { W } from '../lib/words.js';
 import Avatar from './Avatar.jsx';
 import Count from './Count.jsx';
 import { Icon } from './icons.jsx';
+import { ListingSpec } from './Market.jsx';
 import { MeetupDetails, RsvpBar, Ticket, styleLabel } from './Meetup.jsx';
+import OfferCard from './Offer.jsx';
 import { Sheet } from './ui.jsx';
 
 // @mentions become links to the neighbour's page.
@@ -44,10 +46,17 @@ function Kicker({ post }) {
       </span>
     );
   }
+  if (post.type === 'item') {
+    return (
+      <span className="kicker">
+        <Icon name={post.extra.mode === 'free' ? 'gift' : 'tag'} size={13} strokeWidth={2} /> {post.extra.mode === 'free' ? 'Free to a good home' : post.extra.mode === 'swap' ? 'Up for a swap' : 'For sale'}
+      </span>
+    );
+  }
   if (post.type === 'business') {
     return (
       <span className="kicker">
-        <Icon name="shop" size={13} strokeWidth={2} /> Offer
+        <Icon name="shop" size={13} strokeWidth={2} /> {post.extra.kind === 'drop' ? 'Drop' : 'Offer'}
       </span>
     );
   }
@@ -58,78 +67,44 @@ function Kicker({ post }) {
   );
 }
 
-function Contact({ post }) {
+// Where a neigh was posted, when that was a group: the group's own mark and
+// name, and a way in if you're not a member yet.
+function GroupTag({ group, onJoined }) {
   const { showToast } = useApp();
-  if (!post.contact) {
-    return (
-      <Link className="pill-btn" to={`/n/${post.id}#chimes`} onClick={(e) => e.stopPropagation()}>
-        <Icon name="chime" size={16} /> Ask here
-      </Link>
-    );
-  }
-  // Sample accounts carry made-up numbers; never let them dial a stranger.
-  const guard = (e) => {
+  const [busy, setBusy] = useState(false);
+  const join = async (e) => {
+    e.preventDefault();
     e.stopPropagation();
-    if (post.author.is_sample) {
-      e.preventDefault();
-      showToast('Sample listing. On real neighs this opens WhatsApp or calls the owner directly.');
+    setBusy(true);
+    try {
+      await api(`/groups/${group.id}/join`, { method: 'POST' });
+      haptic(12);
+      onJoined();
+      showToast(`You’re in ${group.name}.`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <span className="contact">
-      <a className="pill-btn wa" href={waLink(post.contact, `Hi! I saw your neigh "${post.title || post.text.slice(0, 40)}".`)} target="_blank" rel="noreferrer" onClick={guard}>
-        <Icon name="message" size={16} /> WhatsApp
-      </a>
-      <a className="pill-btn" href={`tel:+91${post.contact}`} onClick={guard} aria-label="Call">
-        <Icon name="phone" size={16} />
-      </a>
-    </span>
-  );
-}
-
-function RentalSpec({ post }) {
-  const x = post.extra;
-  const available = x.available && (/^immediately$/i.test(x.available) ? 'Available now' : `Available ${x.available.replace(/^From/, 'from')}`);
-  return (
-    <div className="spec">
-      <div className="spec-head">
-        <span className="spec-price">
-          {rupees(post.price)}
-          <small>/month</small>
-        </span>
-        {x.bhk && <span className="spec-chip">{x.bhk}</span>}
-      </div>
-      <div className="spec-title">{post.title}</div>
-      <div className="spec-facts">{[x.furnishing, available, x.tenants].filter(Boolean).join(' · ')}</div>
-      <div className="spec-foot">
-        <span className="spec-zero">
-          <Icon name="shield" size={14} /> No brokerage
-        </span>
-        <Contact post={post} />
-      </div>
-    </div>
-  );
-}
-
-function OfferSpec({ post }) {
-  const a = post.author;
-  return (
-    <div className="spec offer">
-      {post.title && <div className="spec-title">{post.title}</div>}
-      <div className="spec-foot">
-        <Link to={`/u/${a.username}`} className="spec-biz" onClick={(e) => e.stopPropagation()}>
-          <Icon name="shop" size={14} /> {a.business_name || a.name}
-        </Link>
-        <Contact post={post} />
-      </div>
-      <span className="spec-zero">
-        <Icon name="shield" size={14} /> No commission, deal with them directly
+    <Link to={`/g/${group.id}`} className="group-tag">
+      <span className="group-tag-mark">
+        <Icon name={group.icon || 'circle'} size={14} strokeWidth={2} />
       </span>
-    </div>
+      <span className="group-tag-text">
+        Posted in <strong>{group.name}</strong>
+      </span>
+      {!group.member && (
+        <button type="button" className="group-tag-join" onClick={join} disabled={busy}>
+          Join
+        </button>
+      )}
+    </Link>
   );
 }
 
-export default function NeighCard({ post: initial, onDeleted, onChange, full = false }) {
+export default function NeighCard({ post: initial, onDeleted, onChange, full = false, inGroup = false }) {
   const { me, center, showToast } = useApp();
   const navigate = useNavigate();
   const [post, setPost] = useState(initial);
@@ -215,11 +190,13 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
     }
   };
 
-  // Tapping the neigh opens it, unless you tapped something inside it.
+  const listing = post.type === 'rental' || post.type === 'item';
+  // Tapping the neigh opens it (a listing opens in the Market), unless you
+  // tapped something inside it.
   const open = (e) => {
     if (full || e.target.closest('a,button,input,textarea,label')) return;
     if (window.getSelection()?.toString()) return;
-    navigate(`/n/${post.id}`);
+    navigate(listing ? `/l/${post.id}` : `/n/${post.id}`);
   };
 
   const a = post.author;
@@ -227,27 +204,19 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
 
   return (
     <article className={`neigh${full ? ' full' : ''}`} onClick={open}>
-      {(post.via || post.group) && (
+      {post.via && (
         <div className="neigh-context">
-          {post.via ? (
-            <>
-              <Icon name="pass" size={14} strokeWidth={2} />
-              {post.via.me ? (
-                'You passed this on'
-              ) : (
-                <>
-                  <Link to={`/u/${post.via.username}`}>{post.via.name}</Link> passed this on
-                </>
-              )}
-            </>
+          <Icon name="pass" size={14} strokeWidth={2} />
+          {post.via.me ? (
+            'You passed this on'
           ) : (
             <>
-              <Icon name="users" size={14} strokeWidth={2} />
-              <Link to={`/g/${post.group.id}`}>{post.group.name}</Link>
+              <Link to={`/u/${post.via.username}`}>{post.via.name}</Link> passed this on
             </>
           )}
         </div>
       )}
+      {post.group && !inGroup && <GroupTag group={post.group} onJoined={() => setPost((p) => ({ ...p, group: { ...p.group, member: true } }))} />}
       <div className="neigh-grid">
         <Avatar user={a} size={full ? 46 : 42} link />
         <div className="neigh-main">
@@ -274,15 +243,15 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
               <RichText text={post.text} />
             </p>
           )}
-          {post.image && <img className="neigh-photo" src={post.image} alt="" loading="lazy" />}
+          {post.image && !listing && <img className="neigh-photo" src={post.image} alt="" loading="lazy" />}
           {post.type === 'event' && (
             <>
               <Ticket post={post} />
               <RsvpBar post={post} onRsvp={rsvp} onCheckin={checkin} />
             </>
           )}
-          {post.type === 'rental' && <RentalSpec post={post} />}
-          {post.type === 'business' && <OfferSpec post={post} />}
+          {listing && <ListingSpec post={post} />}
+          {post.type === 'business' && post.shop && <OfferCard post={post} showShop={false} onChange={setPost} />}
 
           <div className="neigh-where">
             <Icon name="pin" size={13} strokeWidth={2} />

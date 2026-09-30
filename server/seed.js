@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { db, tx, UPLOAD_DIR } from './db.js';
 import { hashPassword, makeInviteCode } from './auth.js';
 import { jitter, placeById } from './places.js';
+import { sampleArt } from './sample-art.js';
 
 export const SAMPLE_PASSWORD = 'neighbour123';
 
@@ -36,6 +37,8 @@ const USERS = [
   { username: 'sneha.b', name: 'Sneha Bhatt', place: 'prahlad-nagar', by: 'ananya.runs', bio: 'I host board game nights. Catan champion, self-declared.' },
   { username: 'kavya.homes', name: 'Kavya Nair', place: 'bopal', by: 'harsh_t', phone: '9000000066', bio: 'I run a small girls’ PG in Bopal. Safe, homely food.' },
   { username: 'hetal.v', name: 'Hetal Vora', place: 'nikol', by: 'rohan.cricket', bio: 'Mother of two, Nikol. Always looking for good tutors and weekend plans.', now: ['Looking for a Class 6 tutor', 20] },
+  // An owner who signed up with just a phone number to list a flat: no key, Market only.
+  { username: 'ramesh.patel', name: 'Ramesh Patel', place: 'naranpura', phone: '9000000099', access: 'lister', bio: '' },
 ];
 
 const GROUPS = [
@@ -68,12 +71,26 @@ const daysBefore = (iso, d) => new Date(new Date(iso).getTime() - d * 864e5).toI
 // A casual meet in the munch tradition: public place, pay your own, first-timers welcome.
 const meet = (o) => ({ style: 'meet', pay_own: true, first_timers: true, ...o });
 
+// Market listings carry the full spec sheet; these are the usual defaults.
+const home = (o) => ({
+  bathrooms: 1, balconies: 0, area_sqft: null, floor: null, lift: false, furnishing: 'Unfurnished', furnished_with: [], ac_count: null,
+  water: '24 hours', water_sources: ['Corporation'], power: 'None', parking: 'Bike', gas: 'Cylinder', pets: false, suits: 'Anyone',
+  deposit: null, maintenance: null, lock_in: null, available: 'Now', negotiable: false,
+  visit_slots: ['Weekday evenings', 'Sunday, any time'], landmark: null, address: null, show_phone: false, ...o,
+});
+const thing = (o) => ({
+  condition: 'Good', flaws: null, mode: 'sell', negotiable: false, bought_year: null, bill: false, size: null,
+  handover: ['pickup', 'meet'], drop_km: null, show_phone: false, ...o,
+});
+
 const POSTS = [
   // ── Navrangpura ─────────────────────────────────────────────
   { key: 'labrador', by: 'aarav', type: 'post', place: 'navrangpura', ago: 1.5, nods: 14,
     text: 'Found a brown Labrador with a red collar near the Navrangpura post office. He’s safe and very happy at my place. If he’s yours, or you know whose, chime in here.',
     chimes: [['meera.d', 'Sharing this with the Naranpura society group.'], ['dhruv.p', 'I think he belongs to someone in Block B at Shanti Kunj. Checking now.'], ['riya.sings', 'Thank you for looking after him.']] },
-  { by: 'kunalchai', type: 'business', place: 'navrangpura', ago: 3, nods: 22, title: '2-for-1 cutting chai for students after 5 PM',
+  { key: 'studentchai', by: 'kunalchai', type: 'business', place: 'navrangpura', ago: 3, nods: 22, title: '2-for-1 cutting chai for students after 5 PM',
+    offer: { offer_type: 'bogo', label: '2 for 1', days: 6, after: '17:00', reach_km: 3, redeem: 'code' },
+    claims: [['jay.c', 2.5, true], ['riya.sings', 2], ['dhruv.p', 1.8, true], ['meera.d', 1.2], ['sneha.b', 0.6]],
     text: 'Show your college ID, valid all week. Fresh bun maska comes off the tawa at 6. No app, no delivery fee, just walk in.',
     chimes: [['jay.c', 'Coming with the whole hostel floor.'], ['aarav', 'Best bun maska on this side of the river. Not even close.']] },
   { by: 'dhruv.p', type: 'news', place: 'navrangpura', ago: 5, alert: true, nods: 31,
@@ -86,7 +103,14 @@ const POSTS = [
     chimes: [['kunalchai', 'We’ll have a chai stall there too.'], ['jay.c', 'Saturday plan sorted.']] },
   { by: 'dhruv.p', type: 'post', place: 'navrangpura', group: 'walkers', ago: 11, nods: 9,
     text: 'Tomorrow, 6:15 AM, usual gate. It’s getting humid, so carry water. New faces welcome, we walk at chatting speed.' },
-  { by: 'harsh_t', type: 'rental', place: 'navrangpura', ago: 14, nods: 12, title: '2 BHK near Navrangpura Metro', price: 22000, bhk: '2 BHK', furnishing: 'Semi-furnished', available: 'From 1 Nov', tenants: 'Family',
+  { key: 'twobhk', by: 'harsh_t', type: 'rental', place: 'navrangpura', ago: 14, nods: 12, title: '2 BHK near Navrangpura Metro', price: 22000,
+    home: home({ kind: 'Apartment', bhk: '2 BHK', bathrooms: 2, balconies: 1, area_sqft: 1050, floor: '3 of 5', lift: true, furnishing: 'Semi-furnished',
+      furnished_with: ['Wardrobes', 'Geyser', 'Modular kitchen'], water_sources: ['Corporation', 'Borewell'], power: 'Lifts only', parking: 'Car, covered',
+      gas: 'Piped', suits: 'Family', deposit: 66000, maintenance: 1500, lock_in: '11 months', available: 'From 1 Nov',
+      visit_slots: ['Weekday evenings', 'Saturday morning', 'Sunday, any time'], landmark: 'Behind the Navrangpura post office',
+      address: 'B-304, Shreeji Residency, behind Navrangpura post office' }),
+    photos: [['building', 'Outside', 1], ['living', 'Living room', 1], ['bedroom', 'Bedroom', 1], ['kitchen', 'Kitchen', 1], ['balcony', 'Balcony', 1]],
+    vouch: ['meera.d', 'dhruv.p', 'kunalchai'],
     text: '3rd floor with lift, covered parking, 5-minute walk to the metro. Morning sun in both bedrooms. Straight from the owner, zero brokerage.',
     chimes: [['jay.c', 'Would you consider two students?'], ['harsh_t', 'Prefer a family for this one, but I have a 1 BHK in Ellisbridge. It’s on my profile.']] },
   { key: 'openmic', by: 'riya.sings', type: 'event', place: 'navrangpura', group: 'indie', ago: 20, nods: 35, title: 'Friday Open Mic at the Kitli',
@@ -126,8 +150,10 @@ const POSTS = [
   { by: 'jay.c', type: 'post', place: 'memnagar', ago: 9, nods: 4,
     text: 'Memnagar people: is there a badminton court that isn’t booked out every single evening?',
     chimes: [['meera.d', 'Try the community hall courts before 7 AM.'], ['ananya.runs', 'Satellite has one that’s usually free on weekdays.']] },
-  { key: 'sourdough', by: 'priyasoven', type: 'business', place: 'usmanpura', ago: 22, nods: 33, title: 'Fresh sourdough every Saturday',
-    text: 'Pre-order by Thursday night. Classic, garlic-herb and jowar multigrain. Pick up from Usmanpura or I deliver within 3 km. No app commission means better prices for you.',
+  { key: 'sourdough', by: 'priyasoven', type: 'business', place: 'usmanpura', ago: 22, nods: 33, title: 'Saturday sourdough drop: 24 loaves', price: 220,
+    offer: { kind: 'drop', qty: 24, ready: nextDow(6, 10), reach_km: 3 },
+    claims: [['aarav', 20, false, 2], ['riya.sings', 18, false, 2], ['meera.d', 12, false, 1], ['kunalchai', 8, false, 1], ['hetal.v', 3, false, 2]],
+    text: 'Classic, garlic-herb and jowar multigrain. Hold yours and pick up from Usmanpura on Saturday morning, or I deliver within 3 km. No app commission means better prices for you.',
     chimes: [['aarav', 'The garlic-herb one is dangerous.'], ['riya.sings', 'Ordered two.']] },
   { key: 'ewaste', by: 'meera.d', type: 'news', place: 'naranpura', ago: 27, nods: 18,
     text: 'E-waste drive this Sunday, 9 AM to 1 PM at the Naranpura community hall. Old phones, chargers, batteries, cables. Everything goes to a certified recycler.' },
@@ -137,9 +163,18 @@ const POSTS = [
   { by: 'farhan.clicks', type: 'post', place: 'paldi', ago: 48, nods: 47,
     text: 'Golden hour on the Sabarmati riverfront yesterday. Some evenings this city just shows off.',
     chimes: [['zoya.walks', 'Frame it.'], ['polproject', 'Album cover material.']] },
-  { by: 'harsh_t', type: 'rental', place: 'ellisbridge', ago: 70, nods: 11, title: '1 BHK in Ellisbridge, walk to Law Garden', price: 14500, bhk: '1 BHK', furnishing: 'Furnished', available: 'Immediately', tenants: 'Bachelors OK',
+  { key: 'onebhk', by: 'harsh_t', type: 'rental', place: 'ellisbridge', ago: 70, nods: 11, title: '1 BHK in Ellisbridge, walk to Law Garden', price: 14500,
+    home: home({ kind: 'Apartment', bhk: '1 BHK', area_sqft: 620, floor: '1 of 3', furnishing: 'Furnished', furnished_with: ['Beds', 'Wardrobes', 'AC', 'Fridge', 'Geyser'],
+      ac_count: 1, power: 'Full', gas: 'Piped', suits: 'Working professionals', deposit: 30000, maintenance: 'included', lock_in: '6 months',
+      visit_slots: ['Weekday evenings', 'Saturday evening'], landmark: 'Two lanes behind Law Garden', address: '12, Pritam Society, Ellisbridge' }),
+    photos: [['living', 'Living room', 3], ['bedroom', 'Bedroom', 3], ['bath', 'Bathroom', 3]],
+    confirmed: 6,
     text: 'Fully furnished, AC in the bedroom, water round the clock. I live downstairs, so repairs actually get done. Zero brokerage.' },
-  { key: 'pg', by: 'harsh_t', type: 'rental', place: 'naranpura', ago: 96, nods: 8, title: 'Girls’ PG in Naranpura, 2 beds free', price: 8500, bhk: 'PG', furnishing: 'Furnished', available: 'Immediately', tenants: 'Girls',
+  { key: 'pg', by: 'kavya.homes', type: 'rental', place: 'naranpura', ago: 96, nods: 8, title: 'Girls’ PG in Naranpura, 2 beds free', price: 8500,
+    home: home({ kind: 'PG or hostel', furnishing: 'Furnished', furnished_with: ['Beds', 'Wardrobes', 'Geyser'], power: 'Full', suits: 'Students',
+      deposit: 8500, maintenance: 'included', visit_slots: ['Weekday mornings', 'Weekday evenings', 'Sunday, any time'], landmark: 'Near Vijay char rasta', show_phone: true }),
+    photos: [['room', 'Room', 2], ['kitchen', 'Kitchen', 2]],
+    confirmed: 4,
     text: 'Twin sharing, home-cooked Gujarati thali twice a day, Wi-Fi, 10 minutes to the university. Parents are welcome to visit first.' },
 
   // ── Within 6 km ─────────────────────────────────────────────
@@ -147,11 +182,13 @@ const POSTS = [
     text: 'The Pol Project is looking for a drummer. Jams on Tuesdays and Thursdays in Vastrapur. Originals, a bit of folk, a lot of fun. Chime in if you’re in.',
     chimes: [['riya.sings', 'Telling the open mic crowd.']] },
   { key: 'choli', by: 'imran.tailor', type: 'business', place: 'kalupur', ago: 18, nods: 29, title: 'Navratri special: chaniya choli stitched in 5 days',
+    offer: { offer_type: 'addon', label: 'Free latkans', days: 12, reach_km: 6, redeem: 'mention' },
     text: 'Bring your fabric, we handle the rest. Mirror work, kediyu for men, alterations. Book your slot early, the queue grows every day now.' },
   { key: 'doors', by: 'zoya.walks', type: 'post', place: 'old-city', group: 'heritage', ago: 25, nods: 38,
     text: 'Every pol has a secret door. Found three new ones in Khadia this week. On Sunday’s walk I’ll show you where.',
     chimes: [['farhan.clicks', 'Bringing the camera.'], ['aarav', 'I’m in.']] },
   { by: 'parmarcycles', type: 'business', place: 'maninagar', ago: 28, nods: 12, title: 'Free tyre and brake check this weekend',
+    offer: { offer_type: 'addon', label: 'Free check', days: 4, reach_km: 6, redeem: 'mention' },
     text: 'Kids’ cycles, gearless, geared, bring any. Takes 10 minutes. Honest prices if anything needs fixing.' },
   { key: 'heritage', by: 'zoya.walks', type: 'event', place: 'old-city', group: 'heritage', ago: 40, nods: 41, title: 'Sunrise walk through the pols',
     starts: nextDow(0, 7, 0), repeat: 'weekly', price: 200, extra: meet({ pay_own: false, venue: 'Manek Chowk', find_us: 'Under the clock tower. I’ll be the one in a yellow cap.', capacity: 20 }),
@@ -159,6 +196,7 @@ const POSTS = [
     going: ['aarav', 'farhan.clicks', 'meera.d', 'ananya.runs', 'imran.tailor'],
     went: [[7, ['aarav', 'farhan.clicks', 'meera.d', 'ananya.runs', 'imran.tailor']], [14, ['farhan.clicks', 'meera.d']]] },
   { key: 'yoga', by: 'nisha.yoga', type: 'business', place: 'bodakdev', ago: 44, nods: 20, title: 'Your first yoga class is free',
+    offer: { offer_type: 'first', label: 'First class free', days: 30, reach_km: 6, redeem: 'mention' },
     text: 'Hatha and breathwork, batches of eight at most. Sunrise batch at 6 AM, women-only batch at 7:30 AM. Just message and show up.' },
   { by: 'ananya.runs', type: 'event', place: 'satellite', group: 'plants', ago: 46, nods: 16, title: 'Plant swap at the Satellite community garden',
     starts: nextDow(6, 10, 0), extra: meet({ pay_own: false, venue: 'Community garden, Satellite', find_us: 'By the neem tree near the garden gate.' }),
@@ -172,7 +210,11 @@ const POSTS = [
     extra: meet({ pay_own: false, venue: 'Dice & Brew café, 2nd floor, Prahlad Nagar', find_us: 'Ask at the counter for the neigh table.', venue_private: true, capacity: 16 }),
     text: 'Catan and Codenames this week. Price includes a drink. Beginners get their own table and a patient explainer.',
     going: ['ananya.runs', 'jay.c', 'tanvi.m'], went: [[7, ['ananya.runs', 'jay.c', 'tanvi.m', 'polproject']]] },
-  { by: 'harsh_t', type: 'rental', place: 'satellite', ago: 80, nods: 7, title: 'Shop for rent on Satellite main road', price: 45000, bhk: 'Shop', furnishing: 'Unfurnished', available: 'Immediately', tenants: 'Commercial',
+  { by: 'harsh_t', type: 'rental', place: 'satellite', ago: 80, nods: 7, title: 'Shop for rent on Satellite main road', price: 45000,
+    home: home({ kind: 'Shop', area_sqft: 350, floor: 'Ground', power: 'Full', parking: 'Bike', deposit: 270000, lock_in: '3 years',
+      visit_slots: ['Weekday mornings', 'Saturday morning'], landmark: 'Satellite main road, near the BRTS stop' }),
+    photos: [['shopspace', 'Front', 4]],
+    confirmed: 9,
     text: '350 sq ft, ground floor, good footfall, shutter and washroom. Deal directly with me.' },
   { by: 'farhan.clicks', type: 'event', place: 'old-city', group: 'photo', ago: 90, nods: 22, title: 'Photo walk: the old city at dawn',
     starts: istDay(11, 6, 15), extra: meet({ pay_own: false, venue: 'Teen Darwaza', find_us: 'Under the middle arch.' }),
@@ -180,7 +222,9 @@ const POSTS = [
 
   // ── Across the city ─────────────────────────────────────────
   { by: 'tanvi.m', type: 'business', place: 'thaltej', ago: 12, nods: 27, title: 'Kitli & Co. is now open in Thaltej',
-    text: 'Masala chai cold brew, khakhra platters, and a quiet corner for working. Show this neigh for 10% off your first week.' },
+    offer: { offer_type: 'percent', label: '10% off', days: 5, reach_km: 6, redeem: 'code', limit: 100 },
+    claims: [['sneha.b', 10, true], ['ananya.runs', 8], ['polproject', 5, true], ['aarav', 1]],
+    text: 'Masala chai cold brew, khakhra platters, and a quiet corner for working. 10% off everything in our first week.' },
   { key: 'tutor', by: 'hetal.v', type: 'post', place: 'nikol', ago: 20, nods: 5,
     text: 'Looking for a Gujarati and Maths tutor for my son in Class 6, in Nikol. Home tuition preferred, weekday evenings. Recommendations welcome.',
     chimes: [['meera.d', 'Passed this on in Naranpura. A retired teacher on our street might be interested.']] },
@@ -188,13 +232,149 @@ const POSTS = [
     starts: nextDow(0, 7, 0), repeat: 'weekly', extra: meet({ pay_own: false, venue: 'Chandkheda ground', find_us: 'Near the water tank. We’re the ones arguing about the last over.', capacity: 22 }),
     text: 'Friendly match, 12 overs a side. Bring your own water. Wicketkeepers especially wanted.',
     going: ['hetal.v', 'jay.c'], went: [[7, ['hetal.v', 'jay.c']]] },
-  { by: 'kavya.homes', type: 'rental', place: 'bopal', ago: 36, nods: 9, title: 'Girls’ PG in Bopal, 2 beds free', price: 7500, bhk: 'PG', furnishing: 'Furnished', available: 'Immediately', tenants: 'Girls',
+  { by: 'kavya.homes', type: 'rental', place: 'bopal', ago: 36, nods: 9, title: 'Girls’ PG in Bopal, 2 beds free', price: 7500,
+    home: home({ kind: 'PG or hostel', furnishing: 'Furnished', furnished_with: ['Beds', 'Wardrobes', 'Washing machine'], power: 'Full', suits: 'Students',
+      deposit: 7500, maintenance: 'included', visit_slots: ['Weekday evenings', 'Saturday morning', 'Sunday, any time'], landmark: '5 minutes from the Bopal BRTS stop', show_phone: true }),
+    photos: [['room', 'Room', 0], ['building', 'Outside', 0]],
     text: 'Three meals, laundry, CCTV at the gate, 5 minutes to the BRTS stop. Visit anytime before booking.' },
   { by: 'ananya.runs', type: 'event', place: 'science-city', ago: 72, nods: 30, title: 'Sunday 10K community run',
     starts: istDay(6, 5, 45), extra: { style: 'event', venue: 'Science City road, main gate', first_timers: true },
     text: 'All paces. Water points at 3K and 7K. Stretching session after.', going: ['nisha.yoga', 'sneha.b', 'aarav'] },
   { by: 'rohan.cricket', type: 'news', place: 'motera', ago: 30, nods: 19,
     text: 'Match-day traffic near Motera. Barricades go up around 4 PM, so avoid the stadium road after that. Use the Sabarmati side road or take the metro.' },
+];
+
+// ── The Market: homes and things ─────────────────────────────────────
+// Photos are [scene, room label, palette] for the sample illustrations.
+const MARKET = [
+  { key: 'aaravflat', by: 'aarav', type: 'rental', place: 'navrangpura', ago: 30, nods: 6, title: '1 BHK on the floor above ours', price: 13000,
+    home: home({ kind: 'Apartment', bhk: '1 BHK', area_sqft: 540, floor: '2 of 2', furnishing: 'Semi-furnished', furnished_with: ['Wardrobes', 'Geyser'],
+      water_sources: ['Corporation', 'Borewell'], deposit: 26000, maintenance: 'included', lock_in: '11 months', negotiable: true,
+      visit_slots: ['Weekday evenings', 'Saturday morning', 'Sunday, any time'], landmark: 'Lane opposite the stadium gate',
+      address: '2nd floor, 14 Sahajanand Society, Navrangpura' }),
+    photos: [['living', 'Living room', 4], ['bedroom', 'Bedroom', 4], ['kitchen', 'Kitchen', 4], ['balcony', 'Terrace', 4]],
+    vouch: ['riya.sings', 'dhruv.p', 'kunalchai', 'meera.d'],
+    text: 'My parents’ old place, one floor above us. Quiet lane, terrace access, 7 minutes to the university. We live downstairs, so anything that breaks gets fixed the same day.' },
+  { key: 'rameshflat', by: 'ramesh.patel', type: 'rental', place: 'naranpura', ago: 50, nods: 3, title: '2 BHK in Naranpura, near Vijay char rasta', price: 19500,
+    home: home({ kind: 'Apartment', bhk: '2 BHK', bathrooms: 2, balconies: 2, area_sqft: 980, floor: '4 of 7', lift: true, power: 'Lifts only', parking: 'Car',
+      gas: 'Piped', suits: 'Family', deposit: 50000, maintenance: 1200, lock_in: '11 months', available: 'From 15 Oct',
+      visit_slots: ['Saturday evening', 'Sunday, any time'], landmark: 'Near Vijay char rasta', address: 'C-402, Vrundavan Heights, Naranpura' }),
+    photos: [['building', 'Outside', 2], ['living', 'Hall', 2], ['bedroom', 'Bedroom', 2]],
+    vouch: ['meera.d'],
+    text: 'Newly painted, cross ventilation, both bedrooms have balconies. I’m the owner, not an agent.' },
+  { key: 'riyaroom', by: 'riya.sings', type: 'rental', place: 'navrangpura', ago: 60, nods: 9, title: 'A room in our flat, Navrangpura', price: 9000,
+    home: home({ kind: 'Room in a shared flat', furnishing: 'Furnished', furnished_with: ['Beds', 'Wardrobes', 'Washing machine', 'Fridge'],
+      suits: 'Working professionals', deposit: 18000, maintenance: 'included', available: 'From 1 Nov', landmark: 'Near the Navrangpura bus stand' }),
+    photos: [['room', 'Your room', 0], ['living', 'Shared hall', 0]],
+    text: 'Two of us (a singer and an architect) looking for a third. Own room, shared kitchen. You’ll hear a guitar sometimes. We cook together on Sundays.',
+    chimes: [['jay.c', 'Would a student be okay?'], ['riya.sings', 'Sure, if you don’t mind some Friday noise.']] },
+  { by: 'dhruv.p', type: 'rental', place: 'navrangpura', ago: 19 * 24, nods: 2, title: '1 RK in Shanti Kunj', price: 7000,
+    home: home({ kind: 'Apartment', bhk: '1 RK', area_sqft: 300, floor: 'Ground', suits: 'Students', deposit: 14000,
+      visit_slots: ['Weekday evenings'], landmark: 'Shanti Kunj Society, Block D' }),
+    photos: [['room', 'Room', 3]],
+    text: 'Small and simple, on the ground floor, right next to the garba ground. Good for a student.' },
+  { by: 'meera.d', type: 'rental', place: 'memnagar', ago: 40, nods: 5, title: '3 BHK house in Memnagar with a garden', price: 38000,
+    home: home({ kind: 'Independent house', bhk: '3 BHK', bathrooms: 3, balconies: 1, area_sqft: 1800, floor: 'Ground + 1', furnishing: 'Semi-furnished',
+      furnished_with: ['Wardrobes', 'Geyser', 'Modular kitchen', 'AC'], ac_count: 2, water_sources: ['Corporation', 'Borewell'], power: 'Full',
+      parking: 'Car, covered', gas: 'Piped', pets: true, suits: 'Family', deposit: 114000, lock_in: '11 months', available: 'From 1 Dec',
+      visit_slots: ['Saturday morning', 'Sunday, any time'], landmark: 'Behind the Memnagar fire station' }),
+    photos: [['building', 'Outside', 4], ['living', 'Living room', 0], ['kitchen', 'Kitchen', 0], ['balcony', 'Garden', 0]],
+    text: 'My parents are moving to Baroda. A garden with a mango tree, pets welcome, a very quiet street.' },
+  // Rented recently. They no longer show, but tell people what similar homes go for.
+  { by: 'harsh_t', type: 'rental', place: 'navrangpura', ago: 40 * 24, title: '2 BHK near Stadium circle', price: 20500, closed: 'rented',
+    home: home({ kind: 'Apartment', bhk: '2 BHK', furnishing: 'Semi-furnished' }), photos: [['living', 'Living room', 2]], text: 'Rented to a lovely family.' },
+  { by: 'dhruv.p', type: 'rental', place: 'naranpura', ago: 60 * 24, title: '2 BHK in Naranpura', price: 21000, closed: 'rented',
+    home: home({ kind: 'Apartment', bhk: '2 BHK' }), photos: [['bedroom', 'Bedroom', 0]], text: 'Rented within a week.' },
+  { by: 'kavya.homes', type: 'rental', place: 'usmanpura', ago: 80 * 24, title: '2 BHK in Usmanpura', price: 24000, closed: 'rented',
+    home: home({ kind: 'Apartment', bhk: '2 BHK', furnishing: 'Furnished' }), photos: [['living', 'Living room', 1]], text: 'Rented.' },
+  { by: 'meera.d', type: 'rental', place: 'naranpura', ago: 50 * 24, title: '1 BHK in Naranpura', price: 12500, closed: 'rented',
+    home: home({ kind: 'Apartment', bhk: '1 BHK' }), photos: [['bedroom', 'Bedroom', 2]], text: 'Rented.' },
+  { by: 'harsh_t', type: 'rental', place: 'ellisbridge', ago: 90 * 24, title: '1 BHK near Law Garden', price: 15000, closed: 'rented',
+    home: home({ kind: 'Apartment', bhk: '1 BHK', furnishing: 'Furnished' }), photos: [['living', 'Living room', 3]], text: 'Rented.' },
+
+  { key: 'boxes', by: 'aarav', type: 'item', place: 'navrangpura', ago: 6, nods: 4, title: 'Moving boxes, about 20',
+    thing: thing({ category: 'Home and kitchen', mode: 'free', handover: ['pickup'] }), photos: [['boxes', null, 0]],
+    text: 'Sturdy ones, used once. Take all of them or a few. Pick up from my gate any evening.' },
+  { key: 'guitar', by: 'riya.sings', type: 'item', place: 'navrangpura', ago: 26, nods: 11, title: 'Yamaha F310 acoustic guitar', price: 5500, hold: ['aarav', 3],
+    thing: thing({ category: 'Music', negotiable: true, bought_year: 2021, flaws: 'Small scratch near the bridge' }), photos: [['guitar', null, 3], ['guitar', null, 1]],
+    text: 'My first guitar. I’ve upgraded, so it needs a new home. Comes with a soft case and a capo.' },
+  { key: 'cycle', by: 'ananya.runs', type: 'item', place: 'satellite', ago: 30, nods: 7, title: 'Hercules geared cycle, 21 speed', price: 4200, hold: ['jay.c', 5],
+    thing: thing({ category: 'Cycles and vehicles', bought_year: 2022, bill: true, size: '26 inch' }), photos: [['cycle', null, 1]],
+    text: 'Serviced last month at Parmar Cycle Works. Moving to a road bike.' },
+  { by: 'meera.d', type: 'item', place: 'naranpura', ago: 16, nods: 3, title: 'Study table with a drawer', price: 1800,
+    thing: thing({ category: 'Furniture', negotiable: true, size: '4 x 2 ft', handover: ['pickup'] }), photos: [['table', null, 0]],
+    text: 'Solid sheesham top. Needs two people to carry.' },
+  { by: 'polproject', type: 'item', place: 'vastrapur', ago: 40, nods: 2, title: 'Office chair, mesh back', price: 2500,
+    thing: thing({ category: 'Furniture', condition: 'Fair', flaws: 'Left armrest wobbles a little', handover: ['pickup', 'drop'], drop_km: 3 }), photos: [['chair', null, 1]],
+    text: 'Comfortable for long sessions. I’ll drop it within 3 km.' },
+  { by: 'hetal.v', type: 'item', place: 'nikol', ago: 55, nods: 6, title: 'Baby cot with mattress', price: 3500,
+    thing: thing({ category: 'Kids', condition: 'Like new', bought_year: 2024, bill: true, handover: ['pickup'] }), photos: [['cot', null, 4]],
+    text: 'Barely used. My little one refused to sleep anywhere but with us.' },
+  { by: 'sneha.b', type: 'item', place: 'prahlad-nagar', ago: 20, nods: 2, title: 'Bajaj mixer grinder, 750 W', price: 1200,
+    thing: thing({ category: 'Appliances', bought_year: 2022 }), photos: [['mixer', null, 2]],
+    text: 'Three jars. Works perfectly, I got a new one as a gift.' },
+  { by: 'jay.c', type: 'item', place: 'memnagar', ago: 34, nods: 5, title: 'Engineering books, semesters 3 and 4', price: 600,
+    thing: thing({ category: 'Books', condition: 'Fair', flaws: 'Some highlighting', handover: ['meet'] }), photos: [['books', null, 3]],
+    text: 'GTU syllabus. Maths, digital electronics, data structures and more. All six for 600.' },
+  { by: 'zoya.walks', type: 'item', place: 'old-city', ago: 48, nods: 9, title: 'A bundle of old Gujarati novels',
+    thing: thing({ category: 'Books', mode: 'free', condition: 'Fair', handover: ['pickup'] }), photos: [['books', null, 4]],
+    text: 'Munshi, Meghani, a few Dhumketu. Free to anyone who will actually read them.' },
+  { by: 'farhan.clicks', type: 'item', place: 'paldi', ago: 70, nods: 8, title: 'Canon EF 50mm f/1.8 STM lens', price: 6500,
+    thing: thing({ category: 'Electronics', condition: 'Like new', bought_year: 2023, bill: true, handover: ['meet'] }), photos: [['lens', null, 3]],
+    text: 'Sharp, fast, tiny. Box and caps included.' },
+  { by: 'priyasoven', type: 'item', place: 'usmanpura', ago: 12, nods: 12, title: 'Chaniya choli, worn once', price: 1500,
+    thing: thing({ category: 'Fashion', condition: 'Like new', size: 'M' }), photos: [['choli', null, 0]],
+    text: 'Mirror work, stitched by Pathan Tailors last year. Just in time for Navratri.' },
+  { by: 'kunalchai', type: 'item', place: 'navrangpura', ago: 90 * 24, title: 'Wooden bookshelf', price: 1200, closed: 'sold',
+    thing: thing({ category: 'Furniture' }), photos: [['shelf', null, 1]], text: 'Sold.' },
+];
+
+// Visit requests: [visitor, listing, slot, note, status, hours ago].
+const VISITS = [
+  ['jay.c', 'aaravflat', 'Weekday evenings', 'Student at the university. Quiet, vegetarian, no parties.', 'pending', 5],
+  ['polproject', 'aaravflat', 'Saturday morning', 'Would a keyboard be okay till 9 PM?', 'pending', 2],
+  ['aarav', 'twobhk', 'Saturday morning', 'For my cousin’s family, moving from Surat.', 'accepted', 30],
+  ['jay.c', 'onebhk', 'Weekday evenings', 'Could two of us share it?', 'pending', 20],
+  ['hetal.v', 'rameshflat', 'Sunday, any time', null, 'pending', 8],
+];
+
+// ── Shops ──────────────────────────────────────────────────────────
+// stamps: { username: visits stamped }. rewards: rewards already taken.
+const SHOPS = [
+  { owner: 'kunalchai', name: "Kunal's Chai Kitli", category: 'Chai and snacks', tagline: 'Cutting chai and bun maska, two minutes from the university gate.',
+    since: 2019, sells: ['Cutting chai', 'Bun maska', 'Maggi', 'Vada pav'], price: 'Under ₹100', address: 'Opposite the university gate, Navrangpura',
+    hours: { open: '07:00', close: '23:00', closed: [] }, payments: ['UPI', 'Cash'], languages: ['Gujarati', 'Hindi', 'English'],
+    stamp: [10, 'A cutting chai and bun maska on us'], plus: 22, cover: ['chai', 0],
+    items: [['Cutting chai', 15], ['Masala chai', 20], ['Bun maska', 30], ['Cheese maska', 45], ['Vada pav', 25], ['Masala Maggi', 50]],
+    recs: ['aarav', 'riya.sings', 'jay.c', 'meera.d', 'dhruv.p', 'polproject', 'sneha.b'],
+    stamps: { aarav: 6, 'riya.sings': 11, 'jay.c': 3, 'meera.d': 4, 'dhruv.p': 8 } },
+  { owner: 'priyasoven', name: "Priya's Oven", category: 'Bakery', tagline: 'Sourdough, cakes and cookies from a home kitchen.',
+    since: 2021, sells: ['Sourdough', 'Cakes', 'Cookies', 'Banana bread'], price: '₹100–500', address: 'Usmanpura, near the riverfront road',
+    hours: { open: '10:00', close: '20:00', closed: ['mon'] }, payments: ['UPI', 'Cash'], languages: ['Gujarati', 'Hindi', 'English'], delivery: 3,
+    stamp: [6, 'A loaf of your choice'], cover: ['bakery', 4],
+    items: [['Classic sourdough', 220], ['Garlic-herb sourdough', 260], ['Jowar multigrain', 240], ['Choco-chip cookies (6)', 180], ['Banana bread', 280]],
+    recs: ['aarav', 'riya.sings', 'meera.d', 'kunalchai'], stamps: { aarav: 2, 'riya.sings': 4 } },
+  { owner: 'tanvi.m', name: 'Kitli & Co. Café', category: 'Café', tagline: 'Chai meets cold brew. A quiet corner to work from.',
+    since: 2026, sells: ['Cold brew', 'Khakhra platters', 'Filter coffee'], price: '₹100–500', address: 'Thaltej, off the SG Highway service road',
+    hours: { open: '08:00', close: '22:30', closed: [] }, payments: ['UPI', 'Card', 'Cash'], languages: ['Gujarati', 'Hindi', 'English'], plus: 25, cover: ['cafe', 2],
+    items: [['Masala chai cold brew', 140], ['Filter coffee', 90], ['Khakhra platter', 180], ['Thepla wrap', 120]],
+    recs: ['sneha.b', 'ananya.runs'] },
+  { owner: 'parmarcycles', name: 'Parmar Cycle Works', category: 'Repairs', tagline: 'Cycle repairs and servicing, honest prices since 1998.',
+    since: 1998, sells: ['Repairs', 'Servicing', 'Spare parts'], price: '₹100–500', address: 'Near Maninagar railway crossing',
+    hours: { open: '09:00', close: '20:00', closed: ['sun'] }, payments: ['UPI', 'Cash'], languages: ['Gujarati', 'Hindi'], cover: ['tools', 1],
+    items: [['Puncture repair', 50], ['Full service', 350], ['Brake set', 150], ['Chain replacement', 250]],
+    recs: ['zoya.walks', 'ananya.runs'] },
+  { owner: 'imran.tailor', name: 'Pathan Tailors', category: 'Tailoring', tagline: 'Three generations of chaniya cholis, kediyus and alterations.',
+    since: 1968, sells: ['Chaniya choli', 'Kediyu', 'Alterations'], price: '₹500+', address: 'Relief Road, near Kalupur',
+    hours: { open: '10:30', close: '21:00', closed: ['fri'] }, payments: ['UPI', 'Cash'], languages: ['Gujarati', 'Hindi', 'Urdu'], cover: ['tailor', 3],
+    items: [['Chaniya choli stitching', 1800], ['Kediyu', 900], ['Alterations', 150]],
+    recs: ['zoya.walks', 'farhan.clicks', 'priyasoven'] },
+  { owner: 'nisha.yoga', name: 'Sunrise Yoga Studio', category: 'Fitness', tagline: 'Small-batch hatha and breathwork. Eight people at most.',
+    since: 2022, sells: ['Hatha yoga', 'Breathwork', 'Women-only batch'], price: '₹100–500', address: 'Bodakdev, behind the Judges Bungalow road',
+    hours: { open: '06:00', close: '10:00', closed: ['sun'] }, payments: ['UPI', 'Cash'], languages: ['Gujarati', 'Hindi', 'English'],
+    stamp: [8, 'A free class'], cover: ['yoga', 1],
+    items: [['Drop-in class', 300], ['12 classes', 2400], ['Private session', 900]],
+    recs: ['ananya.runs', 'sneha.b'], stamps: { 'ananya.runs': 5 } },
 ];
 
 // Word travelling: who passed which neigh on, and how many hours ago.
@@ -214,6 +394,37 @@ const rng = (() => {
 })();
 const shuffled = (list) => list.map((x) => [rng(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 
+// The end of the IST day that `ms` falls on, as UTC.
+function istEndOf(ms) {
+  const ist = new Date(ms + IST_MIN * 60e3);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 23, 59, 59) - IST_MIN * 60e3).toISOString();
+}
+
+function offerExtra(o, createdMs) {
+  if (o.kind === 'drop') {
+    return { kind: 'drop', label: 'Drop', qty: o.qty, ready_at: o.ready, valid_to: istEndOf(new Date(o.ready).getTime()), reach_km: o.reach_km };
+  }
+  return {
+    kind: 'offer', offer_type: o.offer_type, label: o.label, valid_to: istEndOf(createdMs + o.days * 864e5),
+    after: o.after || null, reach_km: o.reach_km, limit: o.limit || null, redeem: o.redeem,
+  };
+}
+
+function claimCode(shopName) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let tail = '';
+  for (let i = 0; i < 4; i++) tail += alphabet[Math.floor(rng() * alphabet.length)];
+  return `${shopName.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase()}-${tail}`;
+}
+
+// Writes a sample illustration into uploads and returns its URL.
+let artCount = 0;
+function art(scene, palette) {
+  const name = `sample-${String(++artCount).padStart(3, '0')}-${scene}.svg`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), sampleArt(scene, palette));
+  return `/uploads/${name}`;
+}
+
 export function seed() {
   const hash = hashPassword(SAMPLE_PASSWORD);
   const ids = {};
@@ -221,8 +432,8 @@ export function seed() {
   tx(() => {
     const insertUser = db.prepare(
       `INSERT INTO users (username, name, password_hash, bio, phone, place_id, lat, lng, is_business, business_name,
-        business_category, now_text, now_at, invite_code, invited_by, is_admin, is_sample, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+        business_category, now_text, now_at, invite_code, invited_by, is_admin, access, is_sample, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
     );
     USERS.forEach((u, i) => {
       const p = placeById(u.place);
@@ -230,7 +441,7 @@ export function seed() {
       const info = insertUser.run(
         u.username, u.name, hash, u.bio || '', u.phone || null, p.id, at.lat, at.lng,
         u.biz ? 1 : 0, u.biz?.[0] ?? null, u.biz?.[1] ?? null, u.now?.[0] ?? null, u.now ? hoursAgo(u.now[1]) : null,
-        makeInviteCode(u.username), u.by ? ids[u.by] : null, u.admin ? 1 : 0, hoursAgo(24 * (60 - i * 2))
+        makeInviteCode(u.username), u.by ? ids[u.by] : null, u.admin ? 1 : 0, u.access || 'member', hoursAgo(24 * (60 - i * 2))
       );
       ids[u.username] = Number(info.lastInsertRowid);
       home[u.username] = at;
@@ -249,6 +460,36 @@ export function seed() {
       );
     }
 
+    const shopIds = {};
+    for (const sh of SHOPS) {
+      const owner = USERS.find((u) => u.username === sh.owner);
+      const place = placeById(owner.place);
+      const at = jitter(place.lat, place.lng, 400);
+      const info = db
+        .prepare(
+          `INSERT INTO shops (owner_id, name, category, tagline, since_year, sells, price_range, address, lat, lng, place_id, hours, contact,
+             payments, delivery_km, languages, cover, stamp_goal, stamp_reward, plan, plan_until, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          ids[sh.owner], sh.name, sh.category, sh.tagline, sh.since, JSON.stringify(sh.sells), sh.price, sh.address, at.lat, at.lng, place.id,
+          JSON.stringify(sh.hours), JSON.stringify({ whatsapp: true, call: true }), JSON.stringify(sh.payments), sh.delivery ?? null,
+          JSON.stringify(sh.languages), art(...sh.cover), sh.stamp?.[0] ?? null, sh.stamp?.[1] ?? null, sh.plus ? 'plus' : 'free',
+          sh.plus ? new Date(Date.now() + sh.plus * 864e5).toISOString() : null, hoursAgo(24 * 40)
+        );
+      const sid = Number(info.lastInsertRowid);
+      shopIds[sh.owner] = sid;
+      db.prepare('UPDATE users SET is_business = 1, business_name = ?, business_category = ? WHERE id = ?').run(sh.name, sh.category, ids[sh.owner]);
+      sh.items.forEach(([name, price], i) => db.prepare('INSERT INTO shop_items (shop_id, name, price, position) VALUES (?, ?, ?, ?)').run(sid, name, price, i));
+      (sh.recs || []).forEach((u, i) => db.prepare('INSERT INTO shop_recs (shop_id, user_id, created_at) VALUES (?, ?, ?)').run(sid, ids[u], hoursAgo(24 * (i * 3 + 1))));
+      // One stamp per visit, on different days, the latest few this week.
+      for (const [u, n] of Object.entries(sh.stamps || {})) {
+        for (let k = 0; k < n; k++) {
+          db.prepare("INSERT INTO stamps (shop_id, user_id, kind, created_at) VALUES (?, ?, 'stamp', ?)").run(sid, ids[u], hoursAgo(24 * (k * 2 + 1) + 7 + rng() * 6));
+        }
+      }
+    }
+
     const everyone = Object.values(ids);
     const note = db.prepare(
       'INSERT INTO notifications (user_id, actor_id, kind, post_id, group_id, body, read, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -256,22 +497,47 @@ export function seed() {
     const postIds = {};
     const postInfo = {};
 
-    for (const p of POSTS) {
+    for (const p of [...POSTS, ...MARKET]) {
       const place = placeById(p.place);
       const pt = jitter(place.lat, place.lng, 750);
       const extra = { ...(p.extra || {}) };
       if (p.type === 'news') extra.alert = !!p.alert;
       if (p.type === 'event') extra.repeat = p.repeat || null;
-      if (p.type === 'rental') Object.assign(extra, { bhk: p.bhk, furnishing: p.furnishing, available: p.available, tenants: p.tenants });
+      if (p.type === 'rental') Object.assign(extra, p.home);
+      if (p.type === 'item') Object.assign(extra, p.thing);
+      if (p.offer) Object.assign(extra, offerExtra(p.offer, Date.now() - p.ago * 3600e3));
+      if (p.closed) Object.assign(extra, { outcome: p.closed, closed_at: hoursAgo(p.ago * 0.7) });
       const created = hoursAgo(p.ago);
+      const listing = p.type === 'rental' || p.type === 'item';
+      const photos = (p.photos || []).map(([scene, label, palette]) => ({ url: art(scene, palette), label }));
+      let status = 'active';
+      let heldBy = null;
+      let heldUntil = null;
+      if (p.closed) status = 'closed';
+      if (p.hold) {
+        status = 'held';
+        heldBy = ids[p.hold[0]];
+        heldUntil = new Date(Date.now() + (24 - p.hold[1]) * 3600e3).toISOString();
+      }
       const info = db
         .prepare(
-          `INSERT INTO posts (user_id, type, text, title, price, starts_at, extra, lat, lng, place_id, group_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO posts (user_id, type, text, title, image, price, starts_at, extra, lat, lng, place_id, group_id, shop_id,
+             status, confirmed_at, held_by, held_until, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(ids[p.by], p.type, p.text || '', p.title || null, p.price ?? null, p.starts || null,
-          JSON.stringify(extra), pt.lat, pt.lng, place.id, p.group ? groupIds[p.group] : null, created);
+        .run(ids[p.by], p.type, p.text || '', p.title || null, photos[0]?.url ?? null, p.price ?? null, p.starts || null,
+          JSON.stringify(extra), pt.lat, pt.lng, place.id, p.group ? groupIds[p.group] : null, p.offer ? shopIds[p.by] ?? null : null,
+          status, listing ? (p.confirmed ? hoursAgo(p.confirmed) : created) : null, heldBy, heldUntil, created);
       const postId = Number(info.lastInsertRowid);
+      photos.forEach((ph, i) => db.prepare('INSERT INTO post_photos (post_id, url, label, position) VALUES (?, ?, ?, ?)').run(postId, ph.url, ph.label, i));
+      (p.vouch || []).forEach((u, i) => db.prepare('INSERT INTO vouches (post_id, user_id, created_at) VALUES (?, ?, ?)').run(postId, ids[u], hoursAgo(p.ago * (0.8 - i * 0.1))));
+      if (p.hold) note.run(ids[p.by], heldBy, 'hold', postId, null, 'wants it and is holding it for 24 hours', 1, hoursAgo(p.hold[1]));
+      for (const [u, hAgo, redeemed, qty] of p.claims || []) {
+        const at = Math.min(hAgo, p.ago * 0.95);
+        db.prepare('INSERT INTO offer_claims (post_id, user_id, code, qty, created_at, redeemed_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+          postId, ids[u], claimCode(SHOPS.find((x) => x.owner === p.by).name), qty || 1, hoursAgo(at), redeemed ? hoursAgo(at * 0.6) : null
+        );
+      }
       if (p.key) postIds[p.key] = postId;
       postInfo[postId] = p;
       const author = ids[p.by];
@@ -320,17 +586,32 @@ export function seed() {
       note.run(ids[postInfo[postId].by], ids[who], 'pass', postId, null, 'passed on your neigh', 1, at);
     }
 
+    for (const [who, key, slot, text, status, ago] of VISITS) {
+      const postId = postIds[key];
+      const owner = ids[postInfo[postId].by];
+      db.prepare('INSERT INTO visit_requests (post_id, user_id, slot, note, status, share_phone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+        postId, ids[who], slot, text, status, status === 'accepted' ? 1 : 0, hoursAgo(ago)
+      );
+      note.run(owner, ids[who], 'visit', postId, null, `would like to visit (${slot})${text ? `: ${text.slice(0, 60)}` : ''}`, 1, hoursAgo(ago));
+      if (status === 'accepted') {
+        note.run(ids[who], owner, 'visit_ok', postId, null, `said yes to your visit (${slot}). The address is on the listing now.`, 1, hoursAgo(ago * 0.8));
+      }
+    }
+
     // Leave the demo account's recent activity unread so the badge shows.
     note.run(ids.aarav, ids['jay.c'], 'joined', null, null, 'joined neigh with your key', 0, hoursAgo(0.8));
     note.run(ids.aarav, ids['dhruv.p'], 'meetup', postIds.garba, groupIds.garba, 'is hosting a meetup in Navratri Garba Practice', 0, hoursAgo(26));
     db.prepare('UPDATE notifications SET read = 0 WHERE user_id = ? AND created_at > ?').run(ids.aarav, hoursAgo(4));
   });
-  console.log(`Seeded ${USERS.length} neighbours, ${GROUPS.length} groups, ${POSTS.length} neighs, ${PASSES.length} passes.`);
+  console.log(`Seeded ${USERS.length} neighbours, ${GROUPS.length} groups, ${POSTS.length} neighs, ${MARKET.length} listings, ${SHOPS.length} shops, ${PASSES.length} passes.`);
 }
 
 function reset() {
   tx(() => {
-    for (const t of ['notifications', 'post_views', 'checkins', 'passes', 'rsvps', 'comments', 'likes', 'posts', 'group_members', 'community_groups', 'users']) {
+    for (const t of [
+      'notifications', 'post_views', 'checkins', 'passes', 'rsvps', 'comments', 'likes', 'post_photos', 'vouches', 'visit_requests',
+      'saved_searches', 'offer_claims', 'stamps', 'shop_recs', 'shop_items', 'posts', 'shops', 'otp_codes', 'group_members', 'community_groups', 'users',
+    ]) {
       db.exec(`DELETE FROM ${t}`);
     }
   });

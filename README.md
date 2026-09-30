@@ -39,7 +39,9 @@ Twitter had tweets. neigh has its own vocabulary, all in [client/src/lib/words.j
 | **Meetups (munch-style)** | *Casual meets* are small get-togethers in public places: pay your own way, first-timers welcome, and a “how to find us” note so walking in alone is easy. They can repeat (“every Friday”, “every 2nd Sunday”), take Going/Maybe RSVPs with a spot limit, keep the exact venue for people going, and have an “I'm here” check-in. Attendee lists mark first-timers so hosts can say hello. Add to calendar included. |
 | **Standing** | Modelled on Google Maps Local Guides: points for useful things (news 10, hosting 15, showing up 10, keys used 20…), levels from Newcomer to Legend, badges, and impact (“neighbours reached”, “word travelled”). |
 | **Profile** | A neighbour card, not a photo grid: a **Now** line, standing, badges, what they're **up to** next, and a **Lately** timeline of posts, passes, meets they showed up to, and groups. |
-| **No middlemen** | Rentals and offers get **WhatsApp** and **Call** buttons straight to the owner: no brokerage, no commission. Phone numbers only appear on those. |
+| **Market: homes** | Inside the Map tab. Rentals as a spec sheet (deposit, water, power backup, parking…), a fair-rent range from recent listings nearby, and alerts for new matches. Owners offer visit times; the exact address is shared only once a visit is accepted. Anyone with more than 3 homes up is shown as an agent, neighbours can vouch for an owner, and listings come down after 3 weeks unless confirmed. Owners can list with just a phone number (no key), which gives them the Market only. |
+| **Market: things** | Second-hand, free and swap. Photos first, condition and flaws up front, a 24-hour hold with no payment in the app, and a suggested public spot halfway for the handover. |
+| **Shops** | A free page for every local business: hours, menu, recommendations instead of star ratings, offers and drops claimed with a code at the counter, and a stamp card stamped with a daily counter code. No commission. An optional Shop Plus plan (currently a free 30-day trial; payments aren't wired up) adds unlimited offers, a daily Spotlight and detailed insights. |
 | **Its own look** | A custom icon set with small motions (the nod nods, the pass-on arc draws itself, tab icons animate), rolling counters, iOS-style controls, light and dark. No emoji in the interface. |
 | **Privacy** | Picking a neighbourhood places you at a fuzzed spot within it, never your address. Exact pins only when you drop one (a venue or a flat). |
 
@@ -53,11 +55,12 @@ server/            Express API + SQLite (node:sqlite)
   db.js            schema
   places.js        Ahmedabad neighbourhoods + the ring radii (RINGS)
   queries.js       feed-by-ring, map, and post queries
-  routes/          auth & invites, posts, groups, users
+  routes/          auth & invites, posts, groups, users, market, shops
   seed.js          sample data           create-admin.js   first real account
+  sample-art.js    illustrated stand-ins for photos in the sample data
 client/src/        React (Vite) mobile-first web app
-  pages/           Feed, Map, Create, Groups, Profile, Invite, Join, …
-  components/      PostCard (all card types), PlacePicker, …
+  pages/           Feed, Map (with the Market), Compose, Listing, Shop pages, Profile, …
+  components/      NeighCard (all card types), Market and Offer cards, PlacePicker, …
 data/              database + uploaded photos (created on first run; back this up)
 ```
 
@@ -82,6 +85,7 @@ Production starts with an **empty** database and no demo login. `create-admin` m
 | `APP_NAME` | Display name (default `neigh`) |
 | `SEED_SAMPLE_DATA=true` | Seed sample data on an empty database in production (for a demo deployment) |
 | `DEMO_LOGIN=true` | Show the one-tap demo login (a password-free login as @aarav, so demos only) |
+| `SMS_WEBHOOK_URL` | Where to POST `{ to, message }` to send sign-in codes by SMS. Needed for owners to sign up by phone; without it, phone sign-in is off in production (in development the code is shown on screen). |
 
 **Map tiles:** the maps use the public OpenStreetMap tile server, which is fine for development and a small pilot. Before real traffic, switch to a tile provider (MapTiler, Stadia Maps, or self-hosted). It's one URL in [client/src/lib/map.js](client/src/lib/map.js).
 
@@ -89,7 +93,8 @@ Production starts with an **empty** database and no demo login. `create-admin` m
 
 These are the natural next steps before a public launch:
 
-- **Trust and safety:** report and block, moderation queue, rate limiting, and phone-number OTP verification at sign-up
+- **Trust and safety:** report and block, moderation queue, and rate limiting
+- **Payments** for Shop Plus (it's a free trial for now)
 - **Push notifications** (the activity feed exists; it needs a web-push or native channel)
 - **Direct messages** (today, people reach each other via comments or the WhatsApp/Call buttons)
 - **Native apps.** This is a mobile-first web app you can "Add to Home Screen"; React Native/Expo can reuse the same API.

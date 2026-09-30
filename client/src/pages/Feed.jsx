@@ -15,8 +15,9 @@ const FILTERS = [
   { value: 'post', label: 'Neighs' },
   { value: 'news', label: 'News' },
   { value: 'event', label: 'Meetups' },
-  { value: 'rental', label: 'Rentals' },
   { value: 'business', label: 'Offers' },
+  { value: 'rental', label: 'Homes' },
+  { value: 'item', label: 'For sale' },
 ];
 
 const PRIMER_KEY = 'neigh.primer.v12';

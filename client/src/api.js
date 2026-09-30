@@ -43,6 +43,7 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
   if (!res.ok) {
     const err = new Error(data.error || 'Something went wrong.');
     err.status = res.status;
+    err.code = data.code;
     if (res.status === 401 && token) window.dispatchEvent(new Event('neigh:logout'));
     throw err;
   }

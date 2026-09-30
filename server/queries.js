@@ -84,6 +84,7 @@ SELECT p.*,
   (SELECT COUNT(*) FROM checkins k WHERE k.post_id = p.id) AS went_total,
   CASE WHEN p.user_id = :me THEN (SELECT COUNT(*) FROM post_views v WHERE v.post_id = p.id) END AS views,
   s.name AS s_name,
+  EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = p.group_id AND gm.user_id = :me) AS g_member,
   dist_km(:lat, :lng, p.lat, p.lng) AS dist
 FROM posts p
 JOIN users u ON u.id = p.user_id
@@ -139,7 +140,7 @@ function shapePost(r, meId) {
       is_sample: !!r.a_is_sample,
     },
     contact,
-    group: r.group_id && r.g_name ? { id: r.group_id, name: r.g_name, icon: r.g_icon } : null,
+    group: r.group_id && r.g_name ? { id: r.group_id, name: r.g_name, icon: r.g_icon, member: !!r.g_member } : null,
     nod_count: r.nod_count,
     nodded: !!r.nodded,
     chime_count: r.chime_count,
@@ -191,9 +192,11 @@ function attachExtras(posts, meId) {
     const photos = db
       .prepare(`SELECT post_id, url, label FROM post_photos WHERE post_id IN (${inList(ids)}) ORDER BY position, id`)
       .all(...ids);
+    const vouches = db.prepare(`SELECT post_id, COUNT(*) AS n FROM vouches WHERE post_id IN (${inList(ids)}) GROUP BY post_id`).all(...ids);
     for (const p of listings) {
       p.photos = photos.filter((x) => x.post_id === p.id).map(({ url, label }) => ({ url, label }));
       if (!p.photos.length && p.image) p.photos = [{ url: p.image, label: null }];
+      p.vouches = { count: vouches.find((v) => v.post_id === p.id)?.n || 0 };
     }
   }
 
@@ -288,7 +291,7 @@ export function feedRing({ me, center, ring, offset, limit, type }) {
   let typeWhere = ` AND ${LIVE_SQL}`;
   let order = 'at DESC, post_id DESC';
   if (type && type !== 'all') {
-    typeWhere = ' AND p.type = :type';
+    typeWhere += ' AND p.type = :type';
     params.type = type;
   }
   if (type === 'event') {

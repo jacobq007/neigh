@@ -142,7 +142,7 @@ export default function GroupDetail() {
             {g.is_member ? 'Say hello, or host the first meet.' : 'Join to start the conversation.'}
           </Empty>
         ) : (
-          g.posts.map((p) => <NeighCard key={p.id} post={p} onDeleted={(pid) => setG((x) => ({ ...x, posts: x.posts.filter((y) => y.id !== pid) }))} />)
+          g.posts.map((p) => <NeighCard key={p.id} post={p} inGroup onDeleted={(pid) => setG((x) => ({ ...x, posts: x.posts.filter((y) => y.id !== pid) }))} />)
         )}
       </section>
     </div>
