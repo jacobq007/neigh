@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { db, UPLOAD_DIR } from '../db.js';
-import { requireAuth } from '../auth.js';
+import { requireAuth, requireMember } from '../auth.js';
 import { jitter, nearestPlace, placeById } from '../places.js';
 import { getPost, plansOf, postsByUser, privateUser, publicUser, rollRecurring, searchPosts } from '../queries.js';
 import { levelFor, standingFor } from '../standing.js';
@@ -10,6 +10,12 @@ import { centerFrom, cleanPhone, cleanText, fail, upload, uploadedUrl } from '..
 
 const r = Router();
 r.use(requireAuth);
+// Owners without a key can see their own page, not other people's.
+r.use(['/users', '/search'], (req, res, next) => {
+  if (req.user.access !== 'lister') return next();
+  if (req.baseUrl.endsWith('/users') && req.path.slice(1).toLowerCase() === req.user.username.toLowerCase()) return next();
+  return requireMember(req, res, next);
+});
 
 // "Lately": a person's neighbourhood life in one timeline — what they said,
 // what they passed on, where they showed up, which groups they joined.

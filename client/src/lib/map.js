@@ -22,6 +22,15 @@ export const pinIcon = (icon, cls = '') =>
     iconAnchor: [16, 38],
   });
 
+// A price tag standing on its point: "₹22k", "Free". Sized by its text.
+export const pricePin = (label, cls = '') =>
+  L.divIcon({
+    className: 'map-pin-wrap',
+    html: `<div class="price-pin ${escapeHtml(cls)}">${escapeHtml(label)}</div>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  });
+
 export const homeIcon = () =>
   L.divIcon({ className: 'map-pin-wrap', html: '<div class="map-home"><span></span></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
 

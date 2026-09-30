@@ -20,6 +20,16 @@ import Keys from './pages/Keys.jsx';
 import Activity from './pages/Activity.jsx';
 import NeighPage from './pages/NeighPage.jsx';
 import Search from './pages/Search.jsx';
+import Listing from './pages/Listing.jsx';
+import ListHome from './pages/ListHome.jsx';
+import SellThing from './pages/SellThing.jsx';
+import MarketMine from './pages/MarketMine.jsx';
+import OwnerJoin from './pages/OwnerJoin.jsx';
+import KeyGate from './pages/KeyGate.jsx';
+import ShopPage from './pages/ShopPage.jsx';
+import ShopDashboard from './pages/ShopDashboard.jsx';
+import ShopSetup from './pages/ShopSetup.jsx';
+import ShopOffer from './pages/ShopOffer.jsx';
 
 function TabBar() {
   const { me } = useApp();
@@ -29,6 +39,17 @@ function TabBar() {
       <span className="tab-label">{label}</span>
     </NavLink>
   );
+  // Owners who joined without a key have the Market, their listings and a way in.
+  if (me.access === 'lister') {
+    return (
+      <nav className="tabbar">
+        {tab('/map', 'Market', <Icon name="tag" size={24} />)}
+        {tab('/market/mine', 'Yours', <Icon name="bookmark" size={24} />)}
+        {tab('/', 'Key', <Icon name="key" size={24} />, true)}
+        {tab(`/u/${me.username}`, 'You', <Avatar user={me} size={24} />)}
+      </nav>
+    );
+  }
   return (
     <nav className="tabbar">
       {tab('/', 'Around', <Icon name="around" size={24} />, true)}
@@ -49,11 +70,16 @@ function ComposeButton() {
   );
 }
 
+// Full-screen flows and detail pages with their own bottom bar hide the tabs.
+const BARE = ['/new', '/l/', '/market/list-home', '/market/sell', '/shop/setup', '/shop/offer'];
+
 function Shell() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { me } = useApp();
-  const bare = pathname.startsWith('/new');
-  const main = ['/', '/map', '/meet', `/u/${me.username}`].includes(pathname);
+  const bare = BARE.some((p) => pathname.startsWith(p));
+  // The Market has its own button ("List your home", "Sell something").
+  const market = pathname === '/map' && new URLSearchParams(search).get('m') === 'market';
+  const main = me.access !== 'lister' && !market && ['/', '/map', '/meet', `/u/${me.username}`].includes(pathname);
   return (
     <div className={`app${bare ? '' : ' with-tabs'}`}>
       <div className="page-wrap" key={pathname}>
@@ -102,7 +128,19 @@ export default function App() {
   return (
     <>
       <Routes>
-        {me ? (
+        {me?.access === 'lister' ? (
+          <Route element={<Shell />}>
+            <Route index element={<KeyGate />} />
+            <Route path="map" element={<MapPage />} />
+            <Route path="l/:id" element={<Listing />} />
+            <Route path="market/list-home" element={<ListHome />} />
+            <Route path="market/mine" element={<MarketMine />} />
+            <Route path="u/:username" element={<Profile />} />
+            <Route path="settings" element={<EditProfile />} />
+            <Route path="activity" element={<Activity />} />
+            <Route path="*" element={<KeyGate />} />
+          </Route>
+        ) : me ? (
           <Route element={<Shell />}>
             <Route index element={<Feed />} />
             <Route path="map" element={<MapPage />} />
@@ -119,7 +157,17 @@ export default function App() {
             <Route path="invite" element={<Navigate to="/keys" replace />} />
             <Route path="activity" element={<Activity />} />
             <Route path="search" element={<Search />} />
+            <Route path="l/:id" element={<Listing />} />
+            <Route path="market/list-home" element={<ListHome />} />
+            <Route path="market/sell" element={<SellThing />} />
+            <Route path="market/mine" element={<MarketMine />} />
+            <Route path="market" element={<Navigate to="/map?m=market" replace />} />
+            <Route path="s/:id" element={<ShopPage />} />
+            <Route path="shop" element={<ShopDashboard />} />
+            <Route path="shop/setup" element={<ShopSetup />} />
+            <Route path="shop/offer/new" element={<ShopOffer />} />
             <Route path="join/*" element={<Navigate to="/" replace />} />
+            <Route path="list-your-home" element={<Navigate to="/market/list-home" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         ) : (
@@ -128,6 +176,8 @@ export default function App() {
             <Route path="login" element={<Login />} />
             <Route path="join" element={<Join />} />
             <Route path="join/:code" element={<Join />} />
+            <Route path="list-your-home" element={<OwnerJoin />} />
+            <Route path="login/phone" element={<OwnerJoin login />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         )}

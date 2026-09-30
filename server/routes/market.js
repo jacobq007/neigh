@@ -23,7 +23,7 @@ export const POWER = ['Full', 'Lifts only', 'None'];
 export const PARKING = ['None', 'Bike', 'Car', 'Car, covered'];
 export const GAS = ['Piped', 'Cylinder'];
 export const VISIT_SLOTS = ['Weekday mornings', 'Weekday evenings', 'Saturday morning', 'Saturday evening', 'Sunday, any time'];
-export const THING_CATEGORIES = ['Furniture', 'Electronics', 'Appliances', 'Cycles and vehicles', 'Kids', 'Books', 'Fashion', 'Sports', 'Home and kitchen', 'Other'];
+export const THING_CATEGORIES = ['Furniture', 'Electronics', 'Appliances', 'Cycles and vehicles', 'Kids', 'Books', 'Fashion', 'Sports', 'Music', 'Home and kitchen', 'Other'];
 export const CONDITIONS = ['New', 'Like new', 'Good', 'Fair', 'For parts'];
 export const HANDOVERS = ['pickup', 'meet', 'drop'];
 const AGENT_THRESHOLD = 3;
@@ -199,6 +199,11 @@ r.get('/market/map', (req, res) => {
   const params = { ...baseParams(req, km), limit: 300 };
   let where = `p.type = '${type}' AND ${LIVE} AND ${NEAR}`;
   if (type === 'rental') where = homeWhere(homeFilters(req.query), params);
+  const category = type === 'item' && oneOf(req.query.category, THING_CATEGORIES);
+  if (category) {
+    where += " AND json_extract(p.extra, '$.category') = :category";
+    params.category = category;
+  }
   res.json(queryPosts(where, 'p.price ASC', params, req.user.id));
 });
 

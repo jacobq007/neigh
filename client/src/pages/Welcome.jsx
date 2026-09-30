@@ -87,6 +87,15 @@ export default function Welcome() {
         <p className="welcome-note">
           {meta.appName} is by invitation only. Every member holds {meta.inviteLimit} keys. Ask a neighbour for one.
         </p>
+        {meta.phoneLogin && (
+          <Link to="/list-your-home" className="welcome-owner">
+            <Icon name="house" size={18} />
+            <span>
+              Own a home to rent? <strong>List it without a key</strong>
+            </span>
+            <Icon name="chevronRight" size={16} />
+          </Link>
+        )}
       </div>
     </div>
   );

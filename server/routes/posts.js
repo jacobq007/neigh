@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { db, notify, UPLOAD_DIR } from '../db.js';
-import { requireAuth } from '../auth.js';
+import { requireAuth, requireMember } from '../auth.js';
 import { RINGS, jitter, nearestPlace } from '../places.js';
 import { REPEATS, checkinOpen } from '../time.js';
 import {
@@ -20,12 +20,22 @@ import { centerFrom, cleanText, fail, locationFrom, toInt, upload, uploadedUrl }
 
 const r = Router();
 r.use(requireAuth);
+// Owners without a key only get the Market; the exception is reading and
+// answering questions on their own listings.
+r.use(['/feed', '/events', '/meetups', '/map', '/posts', '/chimes'], (req, res, next) => {
+  if (req.user.access !== 'lister') return next();
+  const own = /^\/api\/posts\/(\d+)\/chimes/.exec(req.originalUrl);
+  if (own && db.prepare('SELECT 1 FROM posts WHERE id = ? AND user_id = ?').get(Number(own[1]), req.user.id)) return next();
+  if (req.method === 'DELETE' && /^\/api\/chimes\/\d+$/.test(req.originalUrl)) return next();
+  return requireMember(req, res, next);
+});
 r.use((_req, _res, next) => {
   rollRecurring();
   next();
 });
 
 const PAGE = 10;
+const COMPOSE_TYPES = ['post', 'news', 'event'];
 
 r.get('/feed', (req, res) => {
   const ring = Math.min(Math.max(toInt(req.query.ring), 0), RINGS.length - 1);
@@ -70,7 +80,10 @@ r.post('/posts', upload.single('image'), (req, res) => {
   const b = req.body;
   const image = uploadedUrl(req.file);
   try {
-    const type = POST_TYPES.includes(b.type) ? b.type : fail(400, 'Unknown kind of neigh.');
+    // Homes and things go through the Market (/listings); offers through a shop.
+    if (b.type === 'rental' || b.type === 'item') fail(400, 'List homes and things from the Market.');
+    if (b.type === 'business') fail(400, 'Post offers from your shop page.');
+    const type = COMPOSE_TYPES.includes(b.type) ? b.type : fail(400, 'Unknown kind of neigh.');
     const rawText = String(b.text ?? '').trim();
     if (rawText.length > NEIGH_LIMIT) fail(400, `A neigh is ${NEIGH_LIMIT} characters at most. Keep it short.`);
     const text = cleanText(rawText, NEIGH_LIMIT);
@@ -80,7 +93,7 @@ r.post('/posts', upload.single('image'), (req, res) => {
     let startsAt = null;
     const extra = {};
 
-    if (!text && !image && type !== 'event' && type !== 'rental') fail(400, 'Say something first.');
+    if (!text && !image && type !== 'event') fail(400, 'Say something first.');
     if (type === 'news') extra.alert = truthy(b.alert);
     if (type === 'event') {
       if (!title) fail(400, 'Give your meetup a name.');
@@ -101,19 +114,11 @@ r.post('/posts', upload.single('image'), (req, res) => {
         capacity,
       });
     }
-    if (type === 'rental') {
-      if (price === null) fail(400, 'Add the monthly rent.');
-      extra.bhk = cleanText(b.bhk, 20) || null;
-      extra.furnishing = cleanText(b.furnishing, 30) || null;
-      extra.available = cleanText(b.available, 40) || 'Immediately';
-      extra.tenants = cleanText(b.tenants, 30) || null;
-    }
 
     const loc = locationFrom(b, req.user);
     // An exact pin is kept (a venue or a flat) unless the host is keeping the
     // venue for people going; a neighbourhood is always fuzzed.
     const point = loc.exact && !extra.venue_private ? { lat: loc.lat, lng: loc.lng } : jitter(loc.lat, loc.lng, 350);
-    if (type === 'rental' && !title) title = `${extra.bhk || 'Place'} for rent in ${nearestPlace(point.lat, point.lng).name}`;
 
     let groupId = null;
     if (b.group_id) {

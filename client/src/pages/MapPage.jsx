@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import L from 'leaflet';
 import { api, withCenter } from '../api.js';
 import { useApp } from '../app-context.jsx';
@@ -7,13 +7,13 @@ import { distanceKm, eventWhen, km, rupees, timeAgo } from '../lib/format.js';
 import { addTiles, homeIcon, pinIcon } from '../lib/map.js';
 import { Icon, KIND_ICON } from '../components/icons.jsx';
 import { Tabs } from '../components/ui.jsx';
+import { MARKET_KINDS, MarketList, MarketMap, ModeSwitch } from './Market.jsx';
 
 const TYPE_FILTERS = [
   { value: 'all', label: 'Everything' },
   { value: 'post', label: 'Neighs' },
   { value: 'event', label: 'Meetups' },
   { value: 'news', label: 'News' },
-  { value: 'rental', label: 'Rentals' },
   { value: 'business', label: 'Offers' },
 ];
 
@@ -43,7 +43,7 @@ function Preview({ post, onClose }) {
       <button className="icon-btn xs map-preview-close" onClick={onClose} aria-label="Close">
         <Icon name="close" size={16} />
       </button>
-      <Link to={`/n/${post.id}`} className="map-preview-body">
+      <Link to={post.type === 'rental' || post.type === 'item' ? `/l/${post.id}` : `/n/${post.id}`} className="map-preview-body">
         <span className={`map-preview-mark k-${post.type}${post.extra?.alert ? ' alert' : ''}`}>
           <Icon name={markFor(post)} size={22} />
         </span>
@@ -60,7 +60,8 @@ function Preview({ post, onClose }) {
   );
 }
 
-export default function MapPage() {
+// What's happening around you, on a map that grows as you zoom out.
+function HappeningMap({ onMode }) {
   const { meta, center } = useApp();
   const rings = meta.rings;
   const [ring, setRing] = useState(0);
@@ -170,6 +171,9 @@ export default function MapPage() {
     <div className="page map-page">
       <div ref={el} className="map-canvas" />
       <div className="map-overlay">
+        <div className="map-mode">
+          <ModeSwitch mode="happening" onChange={onMode} />
+        </div>
         <div className="map-card">
           <div className="map-card-text">
             <strong>
@@ -193,4 +197,28 @@ export default function MapPage() {
       {selected && <Preview post={selected} onClose={() => setSelected(null)} />}
     </div>
   );
+}
+
+// The Map tab: what's happening, or the Market (homes, things and shops) as a
+// list or on the map. Where you are is kept in the address so Back returns here.
+export default function MapPage() {
+  const { me } = useApp();
+  const [params, setParams] = useSearchParams();
+  const lister = me.access === 'lister';
+  const mode = lister || params.get('m') === 'market' ? 'market' : 'happening';
+  const kind = MARKET_KINDS.some((k) => k.value === params.get('k')) ? params.get('k') : 'homes';
+  const view = params.get('v') === 'map' ? 'map' : 'list';
+  const set = (patch) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(patch)) next.set(k, v);
+        return next;
+      },
+      { replace: true }
+    );
+  const onMode = (m) => set({ m });
+  if (mode === 'happening') return <HappeningMap onMode={onMode} />;
+  const props = { kind, setKind: (k) => set({ k }), onMode };
+  return view === 'map' ? <MarketMap key={kind} {...props} onList={() => set({ v: 'list' })} /> : <MarketList {...props} onMap={() => set({ v: 'map' })} />;
 }

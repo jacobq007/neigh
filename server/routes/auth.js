@@ -1,6 +1,7 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { db, notify } from '../db.js';
-import { checkPassword, hashPassword, issueToken, makeInviteCode, requireAuth } from '../auth.js';
+import { checkPassword, hashCode, hashPassword, issueToken, makeInviteCode, requireAuth } from '../auth.js';
 import { CITY, PLACES, RINGS, jitter, nearestPlace } from '../places.js';
 import { INVITE_LIMIT, invitesLeft, privateUser, publicUser } from '../queries.js';
 import { cleanPhone, cleanText, fail, locationFrom } from '../util.js';
@@ -15,7 +16,8 @@ export const DEMO_ENABLED =
 const r = Router();
 
 r.get('/meta', (_req, res) => {
-  res.json({ appName: APP_NAME, city: CITY, places: PLACES, rings: RINGS, inviteLimit: INVITE_LIMIT, demo: DEMO_ENABLED });
+  const phoneLogin = !!process.env.SMS_WEBHOOK_URL || DEMO_ENABLED || process.argv.includes('--dev');
+  res.json({ appName: APP_NAME, city: CITY, places: PLACES, rings: RINGS, inviteLimit: INVITE_LIMIT, demo: DEMO_ENABLED, phoneLogin });
 });
 
 function inviterFor(code) {
@@ -40,6 +42,8 @@ r.post('/auth/signup', (req, res) => {
   if (password.length < 6) fail(400, 'Use at least 6 characters for your password.');
   if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, `@${username} is taken.`);
   const phone = cleanPhone(req.body.phone);
+  // One number, one person: it's how owners are told apart from brokers.
+  if (phone && db.prepare('SELECT 1 FROM users WHERE phone = ?').get(phone)) fail(409, 'That number is already on neigh. Log in with it instead.');
   const loc = locationFrom(req.body);
   if (!loc) fail(400, 'Pick your neighbourhood so we can show you what is nearby.');
   // Home is stored near, not exactly at, the chosen point.
@@ -74,6 +78,84 @@ r.post('/auth/demo', (_req, res) => {
 });
 
 r.get('/me', requireAuth, (req, res) => res.json(privateUser(req.user)));
+
+// ── Signing in with a phone number ──────────────────────────────────
+// Owners can list a home without a key: they verify their number and get a
+// Market-only account ("lister"). Members can use the same code to log in.
+// Codes go out through an SMS webhook (SMS_WEBHOOK_URL). In development they
+// are printed in the server log and returned to the screen instead.
+const SMS_WEBHOOK = process.env.SMS_WEBHOOK_URL || null;
+const DEV_CODES = !SMS_WEBHOOK && (DEMO_ENABLED || process.argv.includes('--dev'));
+
+async function startPhone(req, res) {
+  const phone = cleanPhone(req.body.phone) || fail(400, 'Enter your 10-digit mobile number.');
+  if (!SMS_WEBHOOK && !DEV_CODES) fail(503, 'Signing in with a phone isn’t set up on this server yet.');
+  const last = db.prepare('SELECT sent_at FROM otp_codes WHERE phone = ?').get(phone);
+  if (last && Date.now() - new Date(last.sent_at).getTime() < 30e3) fail(429, 'Give it a few seconds before asking for another code.');
+  const code = String(crypto.randomInt(100000, 1000000));
+  const now = new Date();
+  db.prepare(
+    `INSERT INTO otp_codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)
+     ON CONFLICT (phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`
+  ).run(phone, hashCode(phone, code), new Date(now.getTime() + 10 * 60e3).toISOString(), now.toISOString());
+  if (SMS_WEBHOOK) {
+    const sent = await fetch(SMS_WEBHOOK, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: `+91${phone}`, message: `${code} is your ${APP_NAME} code. It expires in 10 minutes.` }),
+    }).catch(() => null);
+    if (!sent?.ok) fail(502, 'Couldn’t send the code. Try again in a minute.');
+  } else {
+    console.log(`[dev] ${APP_NAME} code for ${phone}: ${code}`);
+  }
+  const exists = !!db.prepare('SELECT 1 FROM users WHERE phone = ?').get(phone);
+  res.json({ sent: true, exists, ...(DEV_CODES ? { dev_code: code } : {}) });
+}
+r.post('/auth/phone/start', (req, res, next) => startPhone(req, res).catch(next));
+
+r.post('/auth/phone/verify', (req, res) => {
+  const phone = cleanPhone(req.body.phone) || fail(400, 'Enter your mobile number.');
+  const row = db.prepare('SELECT * FROM otp_codes WHERE phone = ?').get(phone);
+  if (!row || row.expires_at < new Date().toISOString()) fail(400, 'That code has expired. Ask for a new one.');
+  if (row.attempts >= 5) fail(429, 'Too many tries. Ask for a new code.');
+  if (hashCode(phone, String(req.body.code || '').trim()) !== row.code_hash) {
+    db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?').run(phone);
+    fail(400, 'That code isn’t right.');
+  }
+
+  let user = db.prepare('SELECT * FROM users WHERE phone = ?').get(phone);
+  let created = false;
+  if (!user) {
+    const name = cleanText(req.body.name, 40) || fail(400, 'What should neighbours call you?');
+    const loc = locationFrom(req.body) || fail(400, 'Where is the place you’re listing?');
+    const home = jitter(loc.lat, loc.lng, 250);
+    const place = nearestPlace(loc.lat, loc.lng);
+    const stem = name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 14) || 'owner';
+    let username = stem;
+    while (username.length < 3 || db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
+      username = `${stem}${crypto.randomInt(10, 1000)}`;
+    }
+    const info = db
+      .prepare(
+        `INSERT INTO users (username, name, password_hash, phone, place_id, lat, lng, invite_code, access)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'lister')`
+      )
+      .run(username, name, hashPassword(crypto.randomBytes(24).toString('hex')), phone, place.id, home.lat, home.lng, makeInviteCode(username));
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+    created = true;
+  }
+  db.prepare('DELETE FROM otp_codes WHERE phone = ?').run(phone);
+  res.json({ token: issueToken(user.id), user: privateUser(user), created });
+});
+
+// An owner who gets a key becomes a full neighbour.
+r.post('/auth/upgrade', requireAuth, (req, res) => {
+  if (req.user.access !== 'lister') fail(400, 'You already have a key.');
+  const inviter = inviterFor(req.body.code);
+  db.prepare("UPDATE users SET access = 'member', invited_by = ? WHERE id = ?").run(inviter.id, req.user.id);
+  notify({ userId: inviter.id, actorId: req.user.id, kind: 'joined', body: `joined ${APP_NAME} with your key` });
+  res.json(privateUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)));
+});
 
 r.get('/invites', requireAuth, (req, res) => {
   const joined = db

@@ -9,6 +9,8 @@ import authRoutes, { APP_NAME, DEMO_ENABLED } from './routes/auth.js';
 import postRoutes from './routes/posts.js';
 import groupRoutes from './routes/groups.js';
 import userRoutes from './routes/users.js';
+import marketRoutes from './routes/market.js';
+import shopRoutes from './routes/shops.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(root, 'dist');
@@ -35,7 +37,8 @@ app.use((_req, res, next) => {
 app.use(express.json({ limit: '100kb' }));
 
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true }));
-app.use('/api', authRoutes, postRoutes, groupRoutes, userRoutes);
+// Market and Shops first: they're the parts open to owners without a key.
+app.use('/api', authRoutes, marketRoutes, shopRoutes, postRoutes, groupRoutes, userRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Production: serve the built web app, and let the client router handle paths.

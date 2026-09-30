@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db, notify, tx } from '../db.js';
-import { requireAuth } from '../auth.js';
+import { requireAuth, requireMember } from '../auth.js';
 import { RINGS, nearestPlace, placeById } from '../places.js';
 import { groupMeetups, postsInGroup, publicUser } from '../queries.js';
 import { centerFrom, cleanText, fail, locationFrom, toInt } from '../util.js';
@@ -11,6 +11,7 @@ export const GROUP_ICONS = ['circle', 'music', 'dandiya', 'footsteps', 'book', '
 
 const r = Router();
 r.use(requireAuth);
+r.use('/groups', requireMember);
 
 const GROUP_SELECT = `
 SELECT g.*,

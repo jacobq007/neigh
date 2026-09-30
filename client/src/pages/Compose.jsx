@@ -7,7 +7,7 @@ import { W } from '../lib/words.js';
 import Avatar from '../components/Avatar.jsx';
 import { Icon } from '../components/icons.jsx';
 import PlacePicker from '../components/PlacePicker.jsx';
-import { Field, Segmented, Spinner, Switch } from '../components/ui.jsx';
+import { Field, Segmented, Sheet, Spinner, Switch } from '../components/ui.jsx';
 
 const LIMIT = 300;
 
@@ -15,13 +15,7 @@ const KIND_TABS = [
   { value: 'post', label: 'Neigh', icon: 'wave' },
   { value: 'news', label: 'News', icon: 'news' },
   { value: 'event', label: 'Meetup', icon: 'cup' },
-  { value: 'rental', label: 'Rental', icon: 'house' },
-  { value: 'business', label: 'Offer', icon: 'shop' },
 ];
-
-const BHK = ['1 RK', '1 BHK', '2 BHK', '3 BHK', '4+ BHK', 'PG', 'Shop', 'Office'];
-const FURNISHING = ['Unfurnished', 'Semi-furnished', 'Furnished'];
-const TENANTS = ['Anyone', 'Family', 'Bachelors OK', 'Girls', 'Boys', 'Commercial'];
 const REPEATS = [
   { value: '', label: 'Once' },
   { value: 'daily', label: 'Daily' },
@@ -29,18 +23,6 @@ const REPEATS = [
   { value: 'fortnightly', label: 'Fortnightly' },
   { value: 'monthly', label: 'Monthly' },
 ];
-
-function Pick({ options, value, onChange }) {
-  return (
-    <div className="pick">
-      {options.map((o) => (
-        <button type="button" key={o} className={value === o ? 'on' : ''} onClick={() => onChange(value === o ? '' : o)}>
-          {o}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 // The remaining-characters ring, like a fuel gauge.
 function CharRing({ used }) {
@@ -82,10 +64,6 @@ export default function Compose() {
     pay_own: true,
     venue_private: false,
     capacity: '',
-    bhk: '',
-    furnishing: '',
-    available: '',
-    tenants: '',
     alert: false,
   });
   const [photo, setPhoto] = useState(null);
@@ -94,6 +72,7 @@ export default function Compose() {
   const [groups, setGroups] = useState([]);
   const [groupId, setGroupId] = useState(params.get('group') || '');
   const [picker, setPicker] = useState(false);
+  const [audience, setAudience] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
   const textRef = useRef(null);
@@ -135,7 +114,7 @@ export default function Compose() {
 
   const valid =
     text.length <= LIMIT &&
-    (kind === 'event' ? f.title.trim() && f.starts_at : kind === 'rental' ? f.price !== '' : text.trim() || photo);
+    (kind === 'event' ? f.title.trim() && f.starts_at : text.trim() || photo);
 
   const submit = async () => {
     if (!valid || saving) return;
@@ -145,8 +124,6 @@ export default function Compose() {
     const fields = {
       news: ['alert'],
       event: ['title', 'price', 'repeat', 'style', 'venue', 'find_us', 'first_timers', 'pay_own', 'venue_private', 'capacity'],
-      rental: ['title', 'price', 'bhk', 'furnishing', 'available', 'tenants'],
-      business: ['title'],
       post: [],
     }[kind];
     for (const k of fields) form.set(k, typeof f[k] === 'boolean' ? String(f[k]) : f[k]);
@@ -160,7 +137,7 @@ export default function Compose() {
     setSaving(true);
     try {
       const post = await api('/posts', { method: 'POST', form });
-      showToast(`Out in ${post.place}.`);
+      showToast(post.group ? `Posted in ${post.group.name}.` : `Out in ${post.place}.`);
       navigate(`/n/${post.id}`, { replace: true });
     } catch (err) {
       showToast(err.message, 'error');
@@ -168,15 +145,26 @@ export default function Compose() {
     }
   };
 
-  const placeholder = {
-    post: `What’s the word around ${place.label}?`,
-    news: 'What should the neighbourhood know?',
-    event: 'What should people expect? Who is it for?',
-    rental: 'What’s it like? Floor, light, water, what’s nearby.',
-    business: 'What’s new at your place?',
-  }[kind];
-  const needsPhone = (kind === 'rental' || kind === 'business') && !me.phone;
   const group = groups.find((g) => String(g.id) === String(groupId));
+  const placeholder = group
+    ? {
+        post: `Say something to ${group.name}…`,
+        news: `What should ${group.name} know?`,
+        event: 'What should people expect? Who is it for?',
+      }[kind]
+    : {
+        post: `What’s the word around ${place.label}?`,
+        news: 'What should the neighbourhood know?',
+        event: 'What should people expect? Who is it for?',
+      }[kind];
+  const pickGroup = (id) => {
+    setGroupId(id);
+    setAudience(false);
+  };
+  const go = (to) => {
+    setAudience(false);
+    navigate(to);
+  };
 
   return (
     <div className="page compose">
@@ -189,6 +177,18 @@ export default function Compose() {
           {saving ? <Spinner small /> : W.compose}
         </button>
       </header>
+
+      <button type="button" className={`audience${group ? ' group' : ''}`} onClick={() => setAudience(true)}>
+        <span className="audience-to">To</span>
+        <span className="audience-mark">
+          <Icon name={group ? group.icon || 'circle' : 'around'} size={15} strokeWidth={2} />
+        </span>
+        <span className="audience-text">
+          <strong>{group ? group.name : `Everyone around ${place.label}`}</strong>
+          <small>{group ? `The group, and neighbours nearby as from the group` : 'Nearest neighbours first, then wider'}</small>
+        </span>
+        <Icon name="chevronDown" size={18} />
+      </button>
 
       <Segmented items={KIND_TABS} value={kind} onChange={setKind} className="kind-seg" />
 
@@ -218,12 +218,6 @@ export default function Compose() {
                 <Icon name="close" size={16} strokeWidth={2.4} />
               </button>
             </div>
-          )}
-
-          {needsPhone && (
-            <p className="note">
-              Add your WhatsApp number in <Link to="/settings">settings</Link> so people can reach you directly.
-            </p>
           )}
 
           {kind === 'news' && (
@@ -284,38 +278,6 @@ export default function Compose() {
             </div>
           )}
 
-          {kind === 'rental' && (
-            <div className="attach">
-              <Field label="What is it?">
-                <Pick options={BHK} value={f.bhk} onChange={set('bhk')} />
-              </Field>
-              <Field label="Rent per month (₹)">
-                <input type="number" inputMode="numeric" min="0" value={f.price} onChange={set('price')} placeholder="e.g. 18000" />
-              </Field>
-              <Field label="Furnishing">
-                <Pick options={FURNISHING} value={f.furnishing} onChange={set('furnishing')} />
-              </Field>
-              <Field label="Who is it for?">
-                <Pick options={TENANTS} value={f.tenants} onChange={set('tenants')} />
-              </Field>
-              <div className="row-2">
-                <Field label="Available">
-                  <input value={f.available} onChange={set('available')} maxLength={40} placeholder="Immediately" />
-                </Field>
-                <Field label="Headline">
-                  <input value={f.title} onChange={set('title')} maxLength={100} placeholder="Made from the details" />
-                </Field>
-              </div>
-            </div>
-          )}
-
-          {kind === 'business' && (
-            <div className="attach">
-              <Field label="The offer, in a line" hint={me.is_business ? `Shown with ${me.business_name}.` : 'Tip: set up a business profile in settings so your shop name shows.'}>
-                <input value={f.title} onChange={set('title')} maxLength={100} placeholder="e.g. 20% off all cakes this weekend" />
-              </Field>
-            </div>
-          )}
         </div>
       </div>
 
@@ -328,24 +290,82 @@ export default function Compose() {
           <Icon name="pin" size={18} />
           <span>{place.label}</span>
         </button>
-        {groups.length > 0 && (
-          <label className="tool wide">
-            <Icon name="users" size={18} />
-            <span>{group ? group.name : 'Everyone nearby'}</span>
-            <select value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="Share in a group">
-              <option value="">Everyone nearby</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
         <CharRing used={text.length} />
       </div>
 
       <PlacePicker open={picker} onClose={() => setPicker(false)} onPick={setPlace} value={place} allowPin title="Where is this?" />
+
+      <Sheet open={audience} onClose={() => setAudience(false)} title="Where should this go?" tall>
+        <div className="dest">
+          <button type="button" className={`dest-row${!group ? ' on' : ''}`} onClick={() => pickGroup('')}>
+            <span className="dest-mark">
+              <Icon name="around" size={20} />
+            </span>
+            <span className="dest-text">
+              <strong>Everyone around {place.label}</strong>
+              <small>Nearest neighbours see it first; it widens across the city from there.</small>
+            </span>
+            {!group && <Icon name="check" size={18} />}
+          </button>
+
+          <h4 className="dest-h">Your groups</h4>
+          {groups.length === 0 && (
+            <p className="dest-none">
+              You’re not in any groups yet.{' '}
+              <Link to="/meet?tab=groups" onClick={() => setAudience(false)}>
+                Find one
+              </Link>
+            </p>
+          )}
+          {groups.map((g) => (
+            <button type="button" key={g.id} className={`dest-row${String(g.id) === String(groupId) ? ' on' : ''}`} onClick={() => pickGroup(String(g.id))}>
+              <span className="dest-mark group">
+                <Icon name={g.icon || 'circle'} size={18} strokeWidth={2} />
+              </span>
+              <span className="dest-text">
+                <strong>{g.name}</strong>
+                <small>
+                  {g.member_count} members · {g.place}
+                </small>
+              </span>
+              {String(g.id) === String(groupId) && <Icon name="check" size={18} />}
+            </button>
+          ))}
+          {groups.length > 0 && <p className="dest-note">A group neigh shows on the group’s page, and to neighbours nearby marked as from the group.</p>}
+
+          <h4 className="dest-h">Somewhere else</h4>
+          <button type="button" className="dest-row" onClick={() => go('/market/list-home')}>
+            <span className="dest-mark">
+              <Icon name="house" size={19} />
+            </span>
+            <span className="dest-text">
+              <strong>List a home to rent</strong>
+              <small>In the Market, with photos, rent and visit times</small>
+            </span>
+            <Icon name="chevronRight" size={18} className="dim" />
+          </button>
+          <button type="button" className="dest-row" onClick={() => go('/market/sell')}>
+            <span className="dest-mark">
+              <Icon name="tag" size={19} />
+            </span>
+            <span className="dest-text">
+              <strong>Sell or give something away</strong>
+              <small>In the Market; people hold it for 24 hours</small>
+            </span>
+            <Icon name="chevronRight" size={18} className="dim" />
+          </button>
+          <button type="button" className="dest-row" onClick={() => go(me.has_shop ? '/shop/offer/new' : '/shop/setup')}>
+            <span className="dest-mark">
+              <Icon name="shop" size={19} />
+            </span>
+            <span className="dest-text">
+              <strong>{me.has_shop ? 'An offer from your shop' : 'Put your shop on neigh'}</strong>
+              <small>{me.has_shop ? 'Claimed with a code at your counter' : 'A free page, offers and a stamp card'}</small>
+            </span>
+            <Icon name="chevronRight" size={18} className="dim" />
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 }

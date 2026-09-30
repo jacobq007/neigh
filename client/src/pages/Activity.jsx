@@ -17,9 +17,21 @@ const KIND = {
   joined: 'key',
   group_join: 'users',
   meetup: 'flag',
+  visit: 'door',
+  visit_ok: 'door',
+  visit_no: 'door',
+  hold: 'hand',
+  vouch: 'shield',
+  listing: 'clock',
+  alert: 'bell',
+  recommend: 'shop',
 };
 
+const LISTING_KINDS = ['visit', 'visit_ok', 'visit_no', 'hold', 'vouch', 'listing', 'alert'];
+
 function target(n) {
+  if (n.post && (LISTING_KINDS.includes(n.kind) || n.post.type === 'rental' || n.post.type === 'item')) return `/l/${n.post.id}`;
+  if (n.kind === 'recommend') return '/shop';
   if (n.post) return `/n/${n.post.id}`;
   if (n.group) return `/g/${n.group.id}`;
   if (n.actor) return `/u/${n.actor.username}`;

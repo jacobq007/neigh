@@ -42,6 +42,11 @@ export default function Login() {
         <button className="btn primary block lg" disabled={busy}>
           {busy ? <Spinner small /> : 'Come in'}
         </button>
+        {meta.phoneLogin && (
+          <Link to="/login/phone" className="btn soft block">
+            Log in with my phone number
+          </Link>
+        )}
         <p className="auth-foot">
           New here? <Link to="/join">Use a key</Link>
         </p>
