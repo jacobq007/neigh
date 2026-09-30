@@ -1,6 +1,9 @@
 import { db, tx } from './db.js';
 import { placeById, boundingBox, RINGS } from './places.js';
 import { nextOccurrence, checkinOpen } from './time.js';
+import { iso } from './clock.js';
+import { homeMoveRule, isSettling, presenceOf, workOf } from './presence.js';
+import { isNew, rules } from './rules.js';
 
 export const INVITE_LIMIT = Number(process.env.INVITE_LIMIT || 5);
 export const POST_TYPES = ['post', 'news', 'event', 'rental', 'item', 'business'];
@@ -34,6 +37,8 @@ export function publicUser(u) {
     now_text: u.now_text || null,
     now_at: u.now_at || null,
     is_sample: !!u.is_sample,
+    // Moved home recently: shown as new in the neighbourhood for a while.
+    settling: isSettling(u),
     created_at: u.created_at,
   };
 }
@@ -44,6 +49,8 @@ export function invitesUsed(userId) {
 
 export function invitesLeft(user) {
   if (user.is_admin) return Infinity;
+  // Keys are frozen for a while when people you invited keep getting suspended.
+  if (user.keys_frozen_until && user.keys_frozen_until > iso()) return 0;
   return Math.max(0, INVITE_LIMIT - invitesUsed(user.id));
 }
 
@@ -58,6 +65,16 @@ export function privateUser(u) {
     invite_code: u.invite_code,
     invites_left: Number.isFinite(left) ? left : null,
     access: u.access || 'member',
+    // Where the app thinks they are, and their places (new rules only).
+    presence: isNew() ? presenceOf(u) : null,
+    work: workOf(u),
+    home_rule: isNew() ? homeMoveRule(u) : null,
+    post_hold_until: u.post_hold_until && u.post_hold_until > iso() ? u.post_hold_until : null,
+    paused_until: u.paused_until && u.paused_until > iso() ? u.paused_until : null,
+    suspended: !!u.suspended_at,
+    reviews: db
+      .prepare("SELECT COUNT(*) AS n FROM case_jurors j JOIN cases c ON c.id = j.case_id WHERE j.user_id = ? AND j.vote IS NULL AND c.status = 'open'")
+      .get(u.id).n,
     has_shop: !!db.prepare('SELECT 1 FROM shops WHERE owner_id = ?').get(u.id),
     unread: db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').get(u.id).n,
   };
@@ -76,6 +93,8 @@ SELECT p.*,
   (SELECT COUNT(*) FROM passes s WHERE s.post_id = p.id) AS pass_count,
   EXISTS (SELECT 1 FROM passes s WHERE s.post_id = p.id AND s.user_id = :me) AS passed,
   (SELECT MAX(dist_km(p.lat, p.lng, s.lat, s.lng)) FROM passes s WHERE s.post_id = p.id) AS travelled,
+  (SELECT MAX(dist_km(p.lat, p.lng, a.lat, a.lng)) FROM arrivals a WHERE a.post_id = p.id) AS travelled_arrived,
+  (SELECT COUNT(*) FROM arrivals a WHERE a.post_id = p.id) AS reached,
   (SELECT COUNT(*) FROM rsvps r WHERE r.post_id = p.id AND r.status = 'going') AS going_count,
   (SELECT COUNT(*) FROM rsvps r WHERE r.post_id = p.id AND r.status = 'maybe') AS maybe_count,
   (SELECT r.status FROM rsvps r WHERE r.post_id = p.id AND r.user_id = :me) AS my_rsvp,
@@ -146,7 +165,11 @@ function shapePost(r, meId) {
     chime_count: r.chime_count,
     pass_count: r.pass_count,
     passed: !!r.passed,
-    travelled: r.travelled ? round1(r.travelled) : 0,
+    // Today's rules: how far any one pass carried it. New rules: how far
+    // the furthest neighbourhood it has arrived in is.
+    travelled: isNew() ? (r.travelled_arrived ? round1(r.travelled_arrived) : 0) : r.travelled ? round1(r.travelled) : 0,
+    reached: r.reached,
+    hidden: !!r.hidden,
     views: r.views ?? null,
     via: null,
     mine,
@@ -248,9 +271,13 @@ function attachExtras(posts, meId) {
   return posts;
 }
 
+// Hidden neighs (under review, or hidden by one) show only to their author;
+// people you've muted don't show at all.
+const VISIBLE_SQL = `(p.hidden = 0 OR p.user_id = :me) AND p.user_id NOT IN (SELECT muted_id FROM mutes WHERE user_id = :me)`;
+
 export function queryPosts(where, order, params, meId) {
   const rows = db
-    .prepare(`${POST_SELECT} WHERE ${where} ORDER BY ${order} LIMIT :limit OFFSET :offset`)
+    .prepare(`${POST_SELECT} WHERE (${where}) AND ${VISIBLE_SQL} ORDER BY ${order} LIMIT :limit OFFSET :offset`)
     .all(params);
   return attachExtras(rows.map((r) => shapePost(r, meId)), meId);
 }
@@ -279,16 +306,22 @@ export function recordViews(posts, meId) {
   tx(() => others.forEach((p) => insert.run(p.id, meId)));
 }
 
-// One ring of the expanding feed. A neigh can be "anchored" where it was
-// posted or wherever a neighbour passed it on; it shows up once, in the ring
-// of whichever anchor is closest to the viewer, at that anchor's time. So word
-// that's been passed on into your neighbourhood reaches you early.
-export function feedRing({ me, center, ring, offset, limit, type }) {
+// One ring of the expanding feed. A neigh can be "anchored" in more than one
+// place; it shows up once, in the ring of whichever anchor is closest to the
+// viewer, at that anchor's time.
+//
+// Today's rules: a neigh is anchored where it was posted and at the home of
+// everyone who passed it on, so a single pass carries it to a neighbourhood.
+// New rules: it is anchored where it was posted and at the centre of each
+// neighbourhood it has arrived in (enough residents passed it on), and right
+// beside every viewer once it is the talk of the town.
+export function feedRing({ me, center, ring, offset, limit, type, bare = false }) {
+  const fresh = isNew();
   const inner = ring === 0 ? -1 : RINGS[ring - 1];
   const outer = RINGS[ring];
   const box = boundingBox(center.lat, center.lng, outer);
-  const params = { lat: center.lat, lng: center.lng, inner, outer, ...box, limit, offset, ...liveParams() };
-  let typeWhere = ` AND ${LIVE_SQL}`;
+  const params = { me: me.id, lat: center.lat, lng: center.lng, inner, outer, ...box, limit, offset, ...liveParams() };
+  let typeWhere = ` AND ${LIVE_SQL} AND p.hidden = 0 AND p.user_id NOT IN (SELECT muted_id FROM mutes WHERE user_id = :me)`;
   let order = 'at DESC, post_id DESC';
   if (type && type !== 'all') {
     typeWhere += ' AND p.type = :type';
@@ -300,6 +333,21 @@ export function feedRing({ me, center, ring, offset, limit, type }) {
     params.since = new Date(Date.now() - 3 * 3600e3).toISOString();
     order = 'starts_at ASC, post_id ASC';
   }
+  let carried;
+  if (fresh) {
+    params.town = rules().town_places;
+    carried = `SELECT a.post_id, a.lat, a.lng, a.at, a.place_id, p.starts_at, NULL
+         FROM arrivals a JOIN posts p ON p.id = a.post_id
+         WHERE a.lat BETWEEN :minLat AND :maxLat AND a.lng BETWEEN :minLng AND :maxLng${typeWhere}
+         UNION ALL
+         SELECT t.post_id, :lat, :lng, t.at, 'town', p.starts_at, NULL
+         FROM (SELECT post_id, MAX(at) AS at FROM arrivals GROUP BY post_id HAVING COUNT(*) >= :town) t
+         JOIN posts p ON p.id = t.post_id WHERE 1 = 1${typeWhere}`;
+  } else {
+    carried = `SELECT s.post_id, s.lat, s.lng, s.created_at, s.user_id, p.starts_at, NULL
+         FROM passes s JOIN posts p ON p.id = s.post_id
+         WHERE s.lat BETWEEN :minLat AND :maxLat AND s.lng BETWEEN :minLng AND :maxLng${typeWhere}`;
+  }
   const anchors = db
     .prepare(
       `WITH anchors AS (
@@ -308,9 +356,7 @@ export function feedRing({ me, center, ring, offset, limit, type }) {
          FROM posts p
          WHERE p.lat BETWEEN :minLat AND :maxLat AND p.lng BETWEEN :minLng AND :maxLng${typeWhere}
          UNION ALL
-         SELECT s.post_id, s.lat, s.lng, s.created_at, s.user_id, p.starts_at, NULL
-         FROM passes s JOIN posts p ON p.id = s.post_id
-         WHERE s.lat BETWEEN :minLat AND :maxLat AND s.lng BETWEEN :minLng AND :maxLng${typeWhere}
+         ${carried}
        ),
        ranked AS (
          SELECT post_id, via, at, starts_at, reach, dist_km(:lat, :lng, alat, alng) AS d,
@@ -323,18 +369,34 @@ export function feedRing({ me, center, ring, offset, limit, type }) {
        ORDER BY ${order} LIMIT :limit OFFSET :offset`
     )
     .all(params);
+  // Just which neighs and why, without loading them (the simulator's counts).
+  if (bare) return anchors;
 
   const posts = postsByIds(anchors.map((a) => a.post_id), me, center);
-  const viaIds = [...new Set(anchors.filter((a) => a.via).map((a) => a.via))];
-  const vias = new Map(
-    viaIds.map((id) => [id, db.prepare('SELECT id, username, name FROM users WHERE id = ?').get(id)])
+  const findUser = db.prepare('SELECT id, username, name FROM users WHERE id = ?');
+  const passers = db.prepare(
+    'SELECT u.id, u.name FROM passes s JOIN users u ON u.id = s.user_id WHERE s.post_id = ? AND s.place_id = ? ORDER BY s.created_at'
   );
   return anchors
     .map((a) => {
       const p = posts.get(a.post_id);
-      if (p && a.via) {
-        const v = vias.get(a.via);
-        p.via = { username: v.username, name: v.name, me: v.id === me.id };
+      if (!p || a.via == null) return p;
+      if (a.via === 'town') {
+        p.via = { kind: 'town', places: p.reached };
+      } else if (typeof a.via === 'string') {
+        // Arrived here: who in this neighbourhood passed it on.
+        const who = passers.all(p.id, a.via);
+        p.via = {
+          kind: 'arrival',
+          place_id: a.via,
+          place: placeName(a.via),
+          count: who.length,
+          names: who.filter((w) => w.id !== me.id).slice(0, 2).map((w) => w.name.split(' ')[0]),
+          me: who.some((w) => w.id === me.id),
+        };
+      } else {
+        const v = findUser.get(a.via);
+        p.via = { kind: 'pass', username: v.username, name: v.name, me: v.id === me.id };
       }
       return p;
     })
@@ -365,7 +427,7 @@ export function meetupList({ me, center, filter = 'all', km = RINGS.at(-1) }) {
   if (filter === 'event') where += ` AND COALESCE(json_extract(p.extra, '$.style'), 'event') = 'event'`;
   if (filter === 'newcomers') where += ` AND json_extract(p.extra, '$.first_timers') = 1`;
   if (filter === 'mine') {
-    where += ` AND (p.user_id = :me OR EXISTS (SELECT 1 FROM rsvps r WHERE r.post_id = p.id AND r.user_id = :me))`;
+    where += ` AND (p.user_id = :me OR EXISTS (SELECT 1 FROM rsvps r WHERE r.post_id = p.id AND r.user_id = :me AND r.status != 'no'))`;
   }
   return queryPosts(
     where,
@@ -375,7 +437,8 @@ export function meetupList({ me, center, filter = 'all', km = RINGS.at(-1) }) {
   );
 }
 
-export function mapPosts({ me, center, km, type }) {
+// Everything live within km of a point, newest first (one type, or all).
+export function postsWithin({ me, center, km, type }) {
   const box = boundingBox(center.lat, center.lng, km);
   const params = { me: me.id, lat: center.lat, lng: center.lng, km, ...box, limit: 400, offset: 0, ...liveParams() };
   let where = `p.lat BETWEEN :minLat AND :maxLat AND p.lng BETWEEN :minLng AND :maxLng
@@ -425,11 +488,13 @@ export function groupMeetups({ me, center, groupId }) {
   );
 }
 
+// Search finds what's still live: no closed listings, expired offers or
+// meetups that have already happened.
 export function searchPosts({ me, center, q, limit = 20 }) {
   return queryPosts(
-    `(p.text LIKE :q OR p.title LIKE :q)`,
+    `(p.text LIKE :q OR p.title LIKE :q) AND ${LIVE_SQL} AND (p.type != 'event' OR p.starts_at >= :since)`,
     'p.created_at DESC',
-    { me: me.id, lat: center.lat, lng: center.lng, q: `%${q}%`, limit, offset: 0 },
+    { me: me.id, lat: center.lat, lng: center.lng, q: `%${q}%`, since: upcomingSince(), limit, offset: 0, ...liveParams() },
     me.id
   );
 }

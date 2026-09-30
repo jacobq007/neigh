@@ -8,7 +8,7 @@ import Avatar from './Avatar.jsx';
 import Count from './Count.jsx';
 import { Icon } from './icons.jsx';
 import { ListingSpec } from './Market.jsx';
-import { MeetupDetails, RsvpBar, Ticket, styleLabel } from './Meetup.jsx';
+import { Invite, MeetupDetails, styleLabel } from './Meetup.jsx';
 import OfferCard from './Offer.jsx';
 import { Sheet } from './ui.jsx';
 
@@ -105,7 +105,7 @@ function GroupTag({ group, onJoined }) {
 }
 
 export default function NeighCard({ post: initial, onDeleted, onChange, full = false, inGroup = false }) {
-  const { me, center, showToast } = useApp();
+  const { me, center, showToast, isNew } = useApp();
   const navigate = useNavigate();
   const [post, setPost] = useState(initial);
   const [sheet, setSheet] = useState(null);
@@ -143,8 +143,38 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
     setSheet(null);
     haptic(12);
     const was = post.passed;
-    const fresh = await act('pass', (p) => ({ passed: !p.passed, pass_count: p.pass_count + (p.passed ? -1 : 1) }), ['passed', 'pass_count', 'travelled']);
-    if (fresh) showToast(was ? 'Taken back.' : `Passed on to ${me.place}.`);
+    const fresh = await act('pass', (p) => ({ passed: !p.passed, pass_count: p.pass_count + (p.passed ? -1 : 1) }), ['passed', 'pass_count', 'travelled', 'reached', 'pass_status', 'arrivals']);
+    if (!fresh) return;
+    const st = fresh.pass_status;
+    if (was) showToast('Taken back.');
+    else if (!st) showToast(`Passed on to ${me.place}.`);
+    // New rules: it arrives once enough of your neighbours have passed it on.
+    else if (st.arrived) showToast(`Passed on. It has reached ${st.place}.`);
+    else {
+      const more = Math.ceil(st.needed - st.score);
+      showToast(`Passed on. ${more} more ${more === 1 ? 'neighbour' : 'neighbours'} from ${st.place} and it arrives.`);
+    }
+  };
+
+  // Reporting, "not for here" and muting, from the More menu.
+  const sendReport = async (reason) => {
+    setSheet(null);
+    try {
+      await api(`/posts/${post.id}/report`, { method: 'POST', body: { reason } });
+      showToast(reason === 'not_here' ? `Noted: not for ${me.place}.` : 'Reported. Thank you for looking out.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+  const mute = async () => {
+    setSheet(null);
+    try {
+      const out = await api(`/users/${post.author.username}/mute`, { method: 'POST' });
+      showToast(out.muted ? `You won’t see ${post.author.name.split(' ')[0]}’s neighs any more.` : 'Unmuted.');
+      if (out.muted) onDeleted?.(post.id);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
   const rsvp = (status) => {
     haptic();
@@ -205,15 +235,30 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
   return (
     <article className={`neigh${full ? ' full' : ''}`} onClick={open}>
       {post.via && (
-        <div className="neigh-context">
-          <Icon name="pass" size={14} strokeWidth={2} />
-          {post.via.me ? (
+        <div className={`neigh-context${post.via.kind === 'town' ? ' town' : ''}`}>
+          <Icon name={post.via.kind === 'town' ? 'sparkle' : 'pass'} size={14} strokeWidth={2} />
+          {post.via.kind === 'town' ? (
+            <span>
+              Talk of the town · it has reached {post.via.places} neighbourhoods
+            </span>
+          ) : post.via.kind === 'arrival' ? (
+            // Enough residents here passed it on for it to arrive.
+            <span>
+              Passed on by {[post.via.me && 'you', ...post.via.names].filter(Boolean).join(', ')}
+              {post.via.count > post.via.names.length + (post.via.me ? 1 : 0) ? ` and ${post.via.count - post.via.names.length - (post.via.me ? 1 : 0)} others` : ''} in {post.via.place}
+            </span>
+          ) : post.via.me ? (
             'You passed this on'
           ) : (
             <>
               <Link to={`/u/${post.via.username}`}>{post.via.name}</Link> passed this on
             </>
           )}
+        </div>
+      )}
+      {post.hidden && post.mine && (
+        <div className="neigh-context hidden-note">
+          <Icon name="shield" size={14} strokeWidth={2} /> Hidden from feeds while neighbours review it
         </div>
       )}
       {post.group && !inGroup && <GroupTag group={post.group} onJoined={() => setPost((p) => ({ ...p, group: { ...p.group, member: true } }))} />}
@@ -244,12 +289,7 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
             </p>
           )}
           {post.image && !listing && <img className="neigh-photo" src={post.image} alt="" loading="lazy" />}
-          {post.type === 'event' && (
-            <>
-              <Ticket post={post} />
-              <RsvpBar post={post} onRsvp={rsvp} onCheckin={checkin} />
-            </>
-          )}
+          {post.type === 'event' && <Invite post={post} meName={me.name} onRsvp={rsvp} onCheckin={checkin} />}
           {listing && <ListingSpec post={post} />}
           {post.type === 'business' && post.shop && <OfferCard post={post} showShop={false} onChange={setPost} />}
 
@@ -257,6 +297,7 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
             <Icon name="pin" size={13} strokeWidth={2} />
             <span>
               {post.place} · {km(post.dist)}
+              {post.extra?.visiting_from ? ` · visiting from ${post.extra.visiting_from}` : ''}
             </span>
             {post.travelled > 0 && (
               <span className="travelled">
@@ -321,9 +362,18 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
               <h3>{post.passed ? 'Take back your pass?' : `Pass on to ${me.place}`}</h3>
               <p>
                 {post.passed
-                  ? `It will stop reaching ${me.place} through you.`
-                  : `Neighbours around you will see it, with a note that it came from you. That’s how word travels${post.travelled ? ` — this one has gone ${km(post.travelled)} so far` : ''}.`}
+                  ? isNew
+                    ? `${me.place} will have one pass fewer.`
+                    : `It will stop reaching ${me.place} through you.`
+                  : isNew
+                    ? `A pass says “${me.place} should hear this”. When enough of your neighbours pass it on too, it shows up there${me.presence?.kind === 'visiting' ? `. It counts for home, even while you’re in ${me.presence.place}` : ''}.`
+                    : `Neighbours around you will see it, with a note that it came from you. That’s how word travels${post.travelled ? ` — this one has gone ${km(post.travelled)} so far` : ''}.`}
               </p>
+              {isNew && post.pass_status && !post.pass_status.arrived && post.pass_status.score > 0 && (
+                <p className="pass-progress">
+                  {post.pass_status.score} of {post.pass_status.needed} in {post.pass_status.place} so far
+                </p>
+              )}
               <button className={`btn block ${post.passed ? 'soft' : 'primary'}`} onClick={pass}>
                 {post.passed ? 'Take it back' : W.pass}
               </button>
@@ -357,11 +407,45 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
           <Link to={`/u/${a.username}`} onClick={() => setSheet(null)}>
             <Icon name="users" size={20} /> {name}’s page
           </Link>
+          {!post.mine && (
+            <>
+              {isNew && (
+                <button onClick={() => sendReport('not_here')}>
+                  <Icon name="pin" size={20} /> Not for {me.place}
+                </button>
+              )}
+              <button onClick={mute}>
+                <Icon name="close" size={20} /> Mute {a.name.split(' ')[0]}
+              </button>
+              <button onClick={() => setSheet('report')}>
+                <Icon name="flag" size={20} /> Report…
+              </button>
+            </>
+          )}
           {post.mine && (
             <button className="danger" onClick={remove}>
               <Icon name="trash" size={20} /> Take down
             </button>
           )}
+        </div>
+      </Sheet>
+
+      <Sheet open={sheet === 'report'} onClose={() => setSheet(null)} title="What’s wrong with it?">
+        <div className="menu-list">
+          {[
+            ['spam', 'Spam or an advert'],
+            ['rude', 'Rude or hateful'],
+            ['false', 'False or misleading'],
+            ['scam', 'A scam'],
+            ['unsafe', 'Threatening or unsafe'],
+          ].map(([reason, label]) => (
+            <button key={reason} onClick={() => sendReport(reason)}>
+              {label}
+            </button>
+          ))}
+          <p className="report-note">
+            A few reports from different neighbours hide a neigh until a small jury of locals decides. No single person can take one down.
+          </p>
         </div>
       </Sheet>
     </article>

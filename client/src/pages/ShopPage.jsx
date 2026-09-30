@@ -133,7 +133,7 @@ export default function ShopPage() {
       showToast('Sample shop. On real shops this opens WhatsApp or calls them.');
     }
   };
-  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/map?m=market&k=shops'));
+  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/market?k=shops'));
   // "including you and Riya": you first, if you're one of them.
   const firstNames = [...shop.recs_preview]
     .sort((a, b) => (b.username === me.username) - (a.username === me.username))

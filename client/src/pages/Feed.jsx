@@ -7,7 +7,7 @@ import { W } from '../lib/words.js';
 import { scroller } from '../components/DeviceFrame.jsx';
 import { Icon } from '../components/icons.jsx';
 import NeighCard from '../components/NeighCard.jsx';
-import PlacePicker from '../components/PlacePicker.jsx';
+import PlaceSwitch from '../components/PlaceSwitch.jsx';
 import { Empty, Spinner, Tabs } from '../components/ui.jsx';
 
 const FILTERS = [
@@ -135,12 +135,11 @@ function RingDivider({ fromLabel, km: radius, places, isCity }) {
 const initial = { sections: [], ring: 0, offset: 0, done: false };
 
 export default function Feed() {
-  const { me, meta, center, view, setView, refreshMe } = useApp();
+  const { me, meta, center, view, setView, refreshMe, where, setWhere, tick, isNew } = useApp();
   const [type, setType] = useState('all');
   const [feed, setFeed] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [picker, setPicker] = useState(false);
   const feedRef = useRef(feed);
   const loading = useRef(false);
   const generation = useRef(0);
@@ -157,7 +156,7 @@ export default function Feed() {
     setFeed(initial);
     setError(null);
     setBusy(false);
-  }, [type, center]);
+  }, [type, center, tick]);
 
   const loadMore = useCallback(async () => {
     const s = feedRef.current;
@@ -211,6 +210,7 @@ export default function Feed() {
     return () => io.disconnect();
   }, [loadMore]);
 
+  const visiting = isNew && me.presence?.kind === 'visiting';
   const rings = meta.rings;
   const ringLabel = (ring) => (ring === 0 ? `in ${center.name}` : ring === rings.length - 1 ? `in ${meta.city.name}` : `within ${rings[ring]} km`);
   const visible = feed.sections.filter((s) => s.posts.length > 0);
@@ -219,11 +219,6 @@ export default function Feed() {
 
   const removePost = (id) =>
     setFeed((prev) => ({ ...prev, sections: prev.sections.map((s) => ({ ...s, posts: s.posts.filter((p) => p.id !== id) })) }));
-
-  const onPickPlace = (v) => {
-    if (!v.exact && v.place_id === me.place_id) setView(null);
-    else setView({ name: v.exact ? v.label.replace(/^Near /, '') : v.label, lat: v.lat, lng: v.lng });
-  };
 
   return (
     <div className="page around">
@@ -242,20 +237,53 @@ export default function Feed() {
         </div>
       </header>
 
-      <div className="locbar">
-        <button className="loc" onClick={() => setPicker(true)}>
-          <span className="loc-dot" />
-          <span className="loc-name">{center.name}</span>
-          <Icon name="chevronDown" size={16} strokeWidth={2.2} />
-        </button>
-        {view ? (
-          <button className="loc-back" onClick={() => setView(null)}>
-            <Icon name="back" size={14} strokeWidth={2.2} /> {me.place}
-          </button>
-        ) : (
-          <span className="loc-hint">first, then outward</span>
-        )}
+      {/* One bar: where you're looking, and a way to search it. */}
+      <div className="findbar">
+        <PlaceSwitch className="findbar-place" />
+        <span className="findbar-rule" />
+        <Link to="/search" className="findbar-search">
+          <Icon name="search" size={18} />
+          <span>Search around here</span>
+        </Link>
       </div>
+      {view && (
+        <button className="loc-back findbar-back" onClick={() => setView(null)}>
+          <Icon name="back" size={14} strokeWidth={2.2} /> Back to {me.place}
+        </button>
+      )}
+
+      {/* New rules: your own places, and where you are now if that's somewhere else. */}
+      {isNew && !view && (visiting || me.work) && (
+        <div className="places-row">
+          {visiting && (
+            <button className={center.kind === 'visiting' ? 'on' : ''} onClick={() => setWhere('auto')}>
+              <Icon name="pin" size={14} strokeWidth={2} /> Here · {me.presence.place}
+            </button>
+          )}
+          <button className={center.kind === 'home' ? 'on' : ''} onClick={() => setWhere(visiting ? 'home' : 'auto')}>
+            <Icon name="house" size={14} strokeWidth={2} /> Home · {me.place}
+          </button>
+          {me.work && (
+            <button className={center.kind === 'work' ? 'on' : ''} onClick={() => setWhere('work')}>
+              <Icon name="shop" size={14} strokeWidth={2} /> Work · {me.work.place}
+            </button>
+          )}
+        </div>
+      )}
+      {isNew && me.presence?.kind === 'away' && (
+        <div className="away-note">
+          <Icon name="travel" size={16} /> You’re outside {meta.city.name}. You can read and reply; posting opens again when you’re back.
+        </div>
+      )}
+      {me.reviews > 0 && (
+        <Link to="/review" className="review-note">
+          <Icon name="shield" size={16} />
+          <span>
+            {me.reviews === 1 ? 'A reported neigh needs' : `${me.reviews} reported neighs need`} your vote
+          </span>
+          <Icon name="chevronRight" size={16} />
+        </Link>
+      )}
 
       <Primer />
       <ComingUp center={center} />
@@ -290,7 +318,7 @@ export default function Feed() {
                 />
               )}
               {s.posts.map((p) => (
-                <NeighCard key={`${p.id}-${p.via?.username || ''}`} post={p} onDeleted={removePost} />
+                <NeighCard key={`${p.id}-${p.via?.username || p.via?.kind || ''}`} post={p} onDeleted={removePost} />
               ))}
             </section>
           );
@@ -333,8 +361,6 @@ export default function Feed() {
           </div>
         )}
       </div>
-
-      <PlacePicker open={picker} onClose={() => setPicker(false)} onPick={onPickPlace} title="Look around another neighbourhood" value={view ? null : { place_id: me.place_id }} />
     </div>
   );
 }

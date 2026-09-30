@@ -12,6 +12,7 @@ import { db, tx, UPLOAD_DIR } from './db.js';
 import { hashPassword, makeInviteCode } from './auth.js';
 import { jitter, placeById } from './places.js';
 import { sampleArt } from './sample-art.js';
+import './rules.js'; // makes sure the settings table exists
 
 export const SAMPLE_PASSWORD = 'neighbour123';
 
@@ -609,12 +610,15 @@ export function seed() {
 function reset() {
   tx(() => {
     for (const t of [
+      'case_jurors', 'cases', 'reports', 'flags', 'arrivals', 'mutes',
       'notifications', 'post_views', 'checkins', 'passes', 'rsvps', 'comments', 'likes', 'post_photos', 'vouches', 'visit_requests',
       'saved_searches', 'offer_claims', 'stamps', 'shop_recs', 'shop_items', 'posts', 'shops', 'otp_codes', 'group_members', 'community_groups', 'users',
     ]) {
       db.exec(`DELETE FROM ${t}`);
     }
   });
+  // The simulator's clock goes back to the real time; the rule dials stay.
+  db.exec("DELETE FROM settings WHERE key = 'clock_offset'");
   for (const f of fs.readdirSync(UPLOAD_DIR)) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true });
 }
 

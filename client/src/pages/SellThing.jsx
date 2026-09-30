@@ -93,7 +93,7 @@ export default function SellThing() {
   return (
     <div className="page flow">
       <header className="topbar compose-bar">
-        <button className="text-btn" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/map?m=market&k=things'))}>
+        <button className="text-btn" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/market?k=things'))}>
           Cancel
         </button>
         <div className="topbar-title">

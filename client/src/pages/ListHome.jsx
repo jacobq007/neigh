@@ -104,7 +104,7 @@ export default function ListHome() {
   const back = () => {
     if (step > 1) setStep(step - 1);
     else if (window.history.state?.idx > 0) navigate(-1);
-    else navigate('/map?m=market&k=homes');
+    else navigate('/market?k=homes');
   };
 
   const submit = async () => {

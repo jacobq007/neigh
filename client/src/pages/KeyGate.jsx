@@ -62,7 +62,7 @@ export default function KeyGate() {
           </span>
           <Icon name="chevronRight" size={18} className="dim" />
         </Link>
-        <Link to="/map" className="owner-cta">
+        <Link to="/market" className="owner-cta">
           <span className="owner-cta-mark">
             <Icon name="tag" size={20} />
           </span>

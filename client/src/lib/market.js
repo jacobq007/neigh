@@ -1,6 +1,10 @@
 // Small words and numbers for the Market and Shops, shared by cards and pages.
 import { rupees } from './format.js';
 
+// Where the Shops list keeps its filters for the session. Search writes here
+// to open the list already narrowed ("Shops open now").
+export const SHOP_FILTERS_KEY = 'neigh.market.shops';
+
 // ₹22,000 → "₹22k", ₹14,500 → "₹14.5k" (for map pins and tight spots).
 export function rupeesShort(n) {
   if (n == null) return '';

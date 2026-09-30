@@ -5,6 +5,7 @@ import { checkPassword, hashCode, hashPassword, issueToken, makeInviteCode, requ
 import { CITY, PLACES, RINGS, jitter, nearestPlace } from '../places.js';
 import { INVITE_LIMIT, invitesLeft, privateUser, publicUser } from '../queries.js';
 import { cleanPhone, cleanText, fail, locationFrom } from '../util.js';
+import { DEV, rules } from '../rules.js';
 
 export const APP_NAME = process.env.APP_NAME || 'neigh';
 
@@ -17,7 +18,27 @@ const r = Router();
 
 r.get('/meta', (_req, res) => {
   const phoneLogin = !!process.env.SMS_WEBHOOK_URL || DEMO_ENABLED || process.argv.includes('--dev');
-  res.json({ appName: APP_NAME, city: CITY, places: PLACES, rings: RINGS, inviteLimit: INVITE_LIMIT, demo: DEMO_ENABLED, phoneLogin });
+  const rl = rules();
+  res.json({
+    appName: APP_NAME,
+    city: CITY,
+    places: PLACES,
+    rings: RINGS,
+    inviteLimit: INVITE_LIMIT,
+    demo: DEMO_ENABLED,
+    phoneLogin,
+    // Which location and pass-on rules the app is running, and the numbers
+    // the screens need to explain them.
+    rules: {
+      model: rl.model,
+      home_zone_km: rl.home_zone_km,
+      reading_every_min: rl.reading_every_min,
+      passes_per_day: rl.passes_per_day,
+      visiting_posts_per_day: rl.visiting_posts_per_day,
+      home_move_days: rl.home_move_days,
+    },
+    sim: DEV,
+  });
 });
 
 function inviterFor(code) {

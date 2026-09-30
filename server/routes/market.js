@@ -10,6 +10,8 @@ import { requireAuth, requireMember } from '../auth.js';
 import { boundingBox, distanceKm, jitter, nearestPlace, placeById } from '../places.js';
 import { LISTING_DAYS, freshSince, getPost, publicUser, queryPosts, recordViews } from '../queries.js';
 import { levelFor } from '../standing.js';
+import { isSettling } from '../presence.js';
+import { isNew } from '../rules.js';
 import { centerFrom, cleanPhone, cleanText, fail, locationFrom, parseJson, removeUploads, toInt, truthy, uploadListing, uploadedUrl } from '../util.js';
 
 export const HOME_KINDS = ['Apartment', 'Independent house', 'PG or hostel', 'Room in a shared flat', 'Shop', 'Office'];
@@ -519,6 +521,7 @@ r.delete('/listings/:id/visit', requireMember, (req, res) => {
 r.post('/listings/:id/vouch', requireMember, (req, res) => {
   const post = loadListing(req);
   if (post.mine) fail(400, 'You can’t vouch for yourself.');
+  if (isNew() && isSettling(req.user)) fail(403, 'You moved home recently. You can vouch for people once you’ve settled in.');
   const had = db.prepare('SELECT 1 FROM vouches WHERE post_id = ? AND user_id = ?').get(post.id, req.user.id);
   if (had) db.prepare('DELETE FROM vouches WHERE post_id = ? AND user_id = ?').run(post.id, req.user.id);
   else {

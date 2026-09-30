@@ -12,60 +12,6 @@ function priceLabel(post) {
   return post.extra?.pay_own ? 'Pay your own' : 'Free';
 }
 
-// The meetup "ticket": a date stub and the essentials, with a perforation between.
-export function Ticket({ post }) {
-  const x = post.extra;
-  const p = eventParts(post.starts_at);
-  const repeat = repeatLabel(post.starts_at, x.repeat);
-  return (
-    <div className={`ticket${x.style === 'meet' ? ' is-meet' : ''}`}>
-      <div className="ticket-stub">
-        <span>{p.rel || p.month}</span>
-        <strong>{p.day}</strong>
-        <span>{p.weekday}</span>
-      </div>
-      <div className="ticket-main">
-        <div className="ticket-kind">
-          <Icon name={x.style === 'meet' ? 'cup' : 'ticket'} size={13} />
-          {styleLabel(post)}
-          {repeat && (
-            <>
-              <span className="sep" />
-              <Icon name="repeat" size={12} /> {repeat}
-            </>
-          )}
-        </div>
-        <h4>{post.title}</h4>
-        <div className="ticket-line">
-          <Icon name="clock" size={14} /> {p.time}
-        </div>
-        <div className="ticket-line">
-          {post.venue_hidden ? (
-            <>
-              <Icon name="lock" size={14} /> Venue shared with people going
-            </>
-          ) : (
-            x.venue && (
-              <>
-                <Icon name="pin" size={14} /> {x.venue}
-              </>
-            )
-          )}
-        </div>
-        <div className="ticket-tags">
-          {x.first_timers && (
-            <span className="tag-first">
-              <Icon name="sprout" size={12} /> First-timers welcome
-            </span>
-          )}
-          <span>{priceLabel(post)}</span>
-          {post.spots_left != null && <span>{post.spots_left ? `${post.spots_left} spots left` : 'Full'}</span>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function goingLine(post) {
   const parts = [];
   parts.push(post.going_count ? `${post.going_count} going` : 'No one yet');
@@ -74,34 +20,105 @@ function goingLine(post) {
   return parts.join(' · ');
 }
 
-export function RsvpBar({ post, onRsvp, onCheckin }) {
+// "7 going, including Riya · 2 first-timers"
+function whoLine(post, meName) {
+  const known = post.going_preview?.find((u) => u.name !== meName);
+  const parts = [post.going_count ? `${post.going_count} going${known ? `, including ${known.name.split(' ')[0]}` : ''}` : 'No one yet. Be the first'];
+  if (post.first_timers) parts.push(plural(post.first_timers, 'first-timer'));
+  if (post.maybe_count) parts.push(`${post.maybe_count} maybe`);
+  return parts.join(' · ');
+}
+
+const ANSWERS = [
+  { value: 'going', label: 'Going' },
+  { value: 'maybe', label: 'Maybe' },
+  { value: 'no', label: 'Can’t' },
+];
+
+// A meetup as an invitation: a calendar leaf for the date, the essentials
+// beside it, and the three answers a calendar invite gives you underneath.
+export function Invite({ post, meName, onRsvp, onCheckin }) {
+  const x = post.extra;
+  const p = eventParts(post.starts_at);
+  const repeat = repeatLabel(post.starts_at, x.repeat);
   const mine = post.my_rsvp;
+  const full = post.spots_left === 0 && mine !== 'going';
+  const others = post.going_count - 1;
   return (
-    <div className="rsvp" onClick={(e) => e.stopPropagation()}>
-      <div className="rsvp-who">
-        <Faces users={post.going_preview} size={22} />
-        <span>{goingLine(post)}</span>
+    <div className={`invite${mine === 'going' || post.mine ? ' going' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div className="invite-top">
+        <div className="cal" aria-hidden>
+          <span className="cal-dow">{p.rel === 'Today' ? 'Today' : p.rel === 'Tomorrow' ? 'Tmrw' : p.weekday}</span>
+          <strong>{p.day}</strong>
+          <span className="cal-mon">{p.month}</span>
+        </div>
+        <div className="invite-text">
+          <h4>{post.title}</h4>
+          <span className="invite-line">
+            {p.rel ? `${p.rel}, ${p.time}` : `${p.weekdayLong}, ${p.time}`}
+            {repeat && ` · ${repeat[0].toLowerCase()}${repeat.slice(1)}`}
+          </span>
+          <span className="invite-line">
+            {post.venue_hidden ? (
+              <>
+                <Icon name="lock" size={13} strokeWidth={2} /> Venue shared with people going · {post.place}
+              </>
+            ) : (
+              `${x.venue || post.place} · ${km(post.dist)}`
+            )}
+          </span>
+        </div>
       </div>
+
+      <div className="invite-tags">
+        <span>{priceLabel(post)}</span>
+        {post.spots_left != null && <span>{post.spots_left ? `${post.spots_left} spots left` : 'Full'}</span>}
+        {x.first_timers && (
+          <span className="tag-first">
+            <Icon name="sprout" size={12} /> First-timers welcome
+          </span>
+        )}
+      </div>
+
       {post.mine ? (
-        <span className="rsvp-host">
-          <Icon name="flag" size={14} /> You’re hosting
-        </span>
+        <div className="invite-state host">
+          <Icon name="flag" size={16} /> You’re hosting · {goingLine(post)}
+        </div>
+      ) : mine === 'going' ? (
+        <div className="invite-state">
+          <Icon name="check" size={16} strokeWidth={2.4} />
+          {others > 0 ? `You’re going, with ${plural(others, 'other')}` : 'You’re going. The first one in'}
+        </div>
       ) : (
-        <div className="rsvp-btns">
-          <button className={`rsvp-btn${mine === 'going' ? ' on' : ''}`} onClick={() => onRsvp(mine === 'going' ? null : 'going')} aria-pressed={mine === 'going'}>
-            {mine === 'going' && <Icon name="check" size={15} strokeWidth={2.4} />}
-            Going
-          </button>
-          <button className={`rsvp-btn soft${mine === 'maybe' ? ' on' : ''}`} onClick={() => onRsvp(mine === 'maybe' ? null : 'maybe')} aria-pressed={mine === 'maybe'}>
-            Maybe
-          </button>
+        <div className="invite-who">
+          <Faces users={post.going_preview} size={20} />
+          <span>{whoLine(post, meName)}</span>
         </div>
       )}
+
       {post.can_checkin && (
         <button className={`checkin${post.checked_in ? ' done' : ''}`} onClick={onCheckin} disabled={post.checked_in}>
           <Icon name="here" size={18} />
           {post.checked_in ? `You’re here · ${post.here_count} here now` : `It’s on now — I’m here${post.here_count ? ` · ${post.here_count} here` : ''}`}
         </button>
+      )}
+
+      {!post.mine && (
+        <div className="invite-acts" role="group" aria-label="Are you going?">
+          {ANSWERS.map((a) => (
+            <button
+              type="button"
+              key={a.value}
+              className={`${a.value}${mine === a.value ? ' on' : ''}`}
+              onClick={() => onRsvp(mine === a.value ? null : a.value)}
+              aria-pressed={mine === a.value}
+              disabled={a.value === 'going' && full}
+            >
+              {mine === a.value && <Icon name="check" size={15} strokeWidth={2.6} />}
+              {a.value === 'going' && full ? 'Full' : a.label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -132,7 +149,7 @@ export function MeetupRow({ post, showDate = false }) {
         <div className="mrow-meta">
           <Faces users={post.going_preview?.slice(0, 3)} size={18} />
           <span>{goingLine(post)}</span>
-          {post.mine ? <span className="mrow-me">Hosting</span> : post.my_rsvp && <span className="mrow-me">{post.my_rsvp === 'going' ? 'Going' : 'Maybe'}</span>}
+          {post.mine ? <span className="mrow-me">Hosting</span> : ['going', 'maybe'].includes(post.my_rsvp) && <span className="mrow-me">{post.my_rsvp === 'going' ? 'Going' : 'Maybe'}</span>}
           {x.first_timers && !post.my_rsvp && !post.mine && (
             <span className="mrow-first">
               <Icon name="sprout" size={12} />

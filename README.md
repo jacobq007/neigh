@@ -35,17 +35,46 @@ Twitter had tweets. neigh has its own vocabulary, all in [client/src/lib/words.j
 
 | Idea | How it works |
 | --- | --- |
-| **Radius-based feed** | Your neighbourhood first (1.2 km). Scroll past the end and it widens: 3 km, 6 km, 12 km, the whole city, with a divider naming the neighbourhoods it's adding. A neigh passed on by a neighbour reaches you at *their* distance, so word travels. The map works the same way. |
+| **Radius-based feed** | Your neighbourhood first (1.2 km). Scroll past the end and it widens: 3 km, 6 km, 12 km, the whole city, with a divider naming the neighbourhoods it's adding. A neigh passed on by a neighbour reaches you at *their* distance, so word travels. |
+| **Search** | On the home page, in one bar with the neighbourhood picker. Before you type it shows what's around (shops open now, meetups this week, homes, things); results come grouped as shops, meetups, groups, people, neighs and listings. |
 | **Meetups (munch-style)** | *Casual meets* are small get-togethers in public places: pay your own way, first-timers welcome, and a “how to find us” note so walking in alone is easy. They can repeat (“every Friday”, “every 2nd Sunday”), take Going/Maybe RSVPs with a spot limit, keep the exact venue for people going, and have an “I'm here” check-in. Attendee lists mark first-timers so hosts can say hello. Add to calendar included. |
 | **Standing** | Modelled on Google Maps Local Guides: points for useful things (news 10, hosting 15, showing up 10, keys used 20…), levels from Newcomer to Legend, badges, and impact (“neighbours reached”, “word travelled”). |
 | **Profile** | A neighbour card, not a photo grid: a **Now** line, standing, badges, what they're **up to** next, and a **Lately** timeline of posts, passes, meets they showed up to, and groups. |
-| **Market: homes** | Inside the Map tab. Rentals as a spec sheet (deposit, water, power backup, parking…), a fair-rent range from recent listings nearby, and alerts for new matches. Owners offer visit times; the exact address is shared only once a visit is accepted. Anyone with more than 3 homes up is shown as an agent, neighbours can vouch for an owner, and listings come down after 3 weeks unless confirmed. Owners can list with just a phone number (no key), which gives them the Market only. |
+| **Market** | Its own tab, opening on Shops, then Homes and Things. Homes and things can also be seen on a map. |
+| **Market: homes** | Rentals as a spec sheet (deposit, water, power backup, parking…), a fair-rent range from recent listings nearby, and alerts for new matches. Owners offer visit times; the exact address is shared only once a visit is accepted. Anyone with more than 3 homes up is shown as an agent, neighbours can vouch for an owner, and listings come down after 3 weeks unless confirmed. Owners can list with just a phone number (no key), which gives them the Market only. |
 | **Market: things** | Second-hand, free and swap. Photos first, condition and flaws up front, a 24-hour hold with no payment in the app, and a suggested public spot halfway for the handover. |
 | **Shops** | A free page for every local business: hours, menu, recommendations instead of star ratings, offers and drops claimed with a code at the counter, and a stamp card stamped with a daily counter code. No commission. An optional Shop Plus plan (currently a free 30-day trial; payments aren't wired up) adds unlimited offers, a daily Spotlight and detailed insights. |
 | **Its own look** | A custom icon set with small motions (the nod nods, the pass-on arc draws itself, tab icons animate), rolling counters, iOS-style controls, light and dark. No emoji in the interface. |
 | **Privacy** | Picking a neighbourhood places you at a fuzzed spot within it, never your address. Exact pins only when you drop one (a venue or a flat). |
 
 Seeded contacts are marked as samples, so their WhatsApp and Call buttons explain themselves instead of dialling a real number.
+
+## The simulator
+
+A development-only page for testing how location, pass on and moderation behave across a whole city, before real people do. Start the app with `npm run dev` and open **http://localhost:5173/sim.html** in a wide browser window (there is also a Simulator button under the phone frame).
+
+- **The city:** the real map of Ahmedabad with a crowd of simulated people (1,000 by default; change the number in the City tab), denser in the middle. Every neighbourhood has a circle for its range; the selected person has their home zone and the rings their feed reaches.
+- **Move people:** drag the selected person anywhere and let go, or switch to Trip and click the map to send them there on foot, by scooter or by car. Click any dot to pick up a second person and drag them too.
+- **See why:** each move lists the steps the app took (the reading, the distances, the margin test, the wait, the switch) and what changed in their feed. The real app runs beside the map, signed in as that person, and reloads when something changes what they see.
+- **A neigh:** pick one to see where it stands in each neighbourhood, then have residents pass it on, say "not for here", or report it, and let a jury vote.
+- **The rules:** one switch between today's rules and the new ones, and a dial for every number (home zone, switch margin, wait, passes needed, reports to hide, days between home moves…). Changes apply at once, in the simulator and in the app.
+- **Time:** the clock can jump ahead to test waits, and "Let the city run" has people travel, post and pass on by themselves.
+
+Simulated people live in the same database as the sample data and are removed from the City tab. From the browser console, `__sim.move(lat, lng)`, `__sim.trip(lat, lng)` and `__sim.pick(id)` do the same things as the mouse.
+
+### The rules it tests
+
+| | Today's rules (`old`) | New rules (`new`) |
+| --- | --- | --- |
+| **Feed** | Always starts from home | Follows where you are: home, your work or study place, or the neighbourhood you're visiting |
+| **Switching** | By hand ("look around") | Automatic, when another neighbourhood's centre is clearly closer (300 m), has stayed so for 2 minutes, and you're not moving fast |
+| **Posting** | Any neighbourhood in the city | From home, work, or where you verifiably are; not at all outside the city |
+| **Pass on** | One pass carries a neigh to the passer's neighbourhood | A pass is a vote for your home neighbourhood; the neigh arrives when enough residents pass it on (2 to 8, by size) within 48 hours |
+| **Moving home** | Any time | A free correction in the first week, then once every 60 days, with a week of settling in |
+
+Reports, the local jury, strikes and mutes work under both. The numbers are the defaults; all of them are dials in `server/rules.js`. The logic is in `server/zone.js` (where someone is), `server/passon.js`, `server/posting.js`, `server/moves.js` and `server/moderation.js`, and the simulator calls exactly those functions.
+
+Outside development the app stays on today's rules until `RULES_MODEL=new` is set.
 
 ## Project layout
 
@@ -54,12 +83,12 @@ server/            Express API + SQLite (node:sqlite)
   index.js         app setup, static hosting of the built client
   db.js            schema
   places.js        Ahmedabad neighbourhoods + the ring radii (RINGS)
-  queries.js       feed-by-ring, map, and post queries
-  routes/          auth & invites, posts, groups, users, market, shops
+  queries.js       feed-by-ring and post queries
+  routes/          auth & invites, posts, groups, users, market, shops, search
   seed.js          sample data           create-admin.js   first real account
   sample-art.js    illustrated stand-ins for photos in the sample data
 client/src/        React (Vite) mobile-first web app
-  pages/           Feed, Map (with the Market), Compose, Listing, Shop pages, Profile, …
+  pages/           Feed, Market, Search, Compose, Listing, Shop pages, Profile, …
   components/      NeighCard (all card types), Market and Offer cards, PlacePicker, …
 data/              database + uploaded photos (created on first run; back this up)
 ```
@@ -85,6 +114,7 @@ Production starts with an **empty** database and no demo login. `create-admin` m
 | `APP_NAME` | Display name (default `neigh`) |
 | `SEED_SAMPLE_DATA=true` | Seed sample data on an empty database in production (for a demo deployment) |
 | `DEMO_LOGIN=true` | Show the one-tap demo login (a password-free login as @aarav, so demos only) |
+| `RULES_MODEL` | `old` (default) or `new`: which location and pass-on rules the app runs. See "The simulator". |
 | `SMS_WEBHOOK_URL` | Where to POST `{ to, message }` to send sign-in codes by SMS. Needed for owners to sign up by phone; without it, phone sign-in is off in production (in development the code is shown on screen). |
 
 **Map tiles:** the maps use the public OpenStreetMap tile server, which is fine for development and a small pilot. Before real traffic, switch to a tile provider (MapTiler, Stadia Maps, or self-hosted). It's one URL in [client/src/lib/map.js](client/src/lib/map.js).

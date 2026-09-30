@@ -10,19 +10,23 @@ import {
   POST_TYPES,
   feedRing,
   getPost,
-  mapPosts,
   meetupList,
   recordViews,
   rollRecurring,
   upcomingEvents,
 } from '../queries.js';
 import { centerFrom, cleanText, fail, locationFrom, toInt, upload, uploadedUrl } from '../util.js';
+import { iso } from '../clock.js';
+import { assertCanSpeak } from '../moderation.js';
+import { arrivalsOf, passOn, placeStatus } from '../passon.js';
+import { postingOrigin } from '../posting.js';
+import { isNew } from '../rules.js';
 
 const r = Router();
 r.use(requireAuth);
 // Owners without a key only get the Market; the exception is reading and
 // answering questions on their own listings.
-r.use(['/feed', '/events', '/meetups', '/map', '/posts', '/chimes'], (req, res, next) => {
+r.use(['/feed', '/events', '/meetups', '/posts', '/chimes'], (req, res, next) => {
   if (req.user.access !== 'lister') return next();
   const own = /^\/api\/posts\/(\d+)\/chimes/.exec(req.originalUrl);
   if (own && db.prepare('SELECT 1 FROM posts WHERE id = ? AND user_id = ?').get(Number(own[1]), req.user.id)) return next();
@@ -63,12 +67,6 @@ r.get('/meetups', (req, res) => {
   res.json(meetupList({ me: req.user, center: centerFrom(req), filter }));
 });
 
-r.get('/map', (req, res) => {
-  const km = Math.min(Math.max(parseFloat(req.query.km) || RINGS[1], 0.5), RINGS.at(-1));
-  const type = POST_TYPES.includes(req.query.type) ? req.query.type : 'all';
-  res.json(mapPosts({ me: req.user, center: centerFrom(req), km, type }));
-});
-
 function removeUpload(url) {
   if (!url?.startsWith('/uploads/')) return;
   fs.rm(path.join(UPLOAD_DIR, path.basename(url)), { force: true }, () => {});
@@ -84,6 +82,7 @@ r.post('/posts', upload.single('image'), (req, res) => {
     if (b.type === 'rental' || b.type === 'item') fail(400, 'List homes and things from the Market.');
     if (b.type === 'business') fail(400, 'Post offers from your shop page.');
     const type = COMPOSE_TYPES.includes(b.type) ? b.type : fail(400, 'Unknown kind of neigh.');
+    assertCanSpeak(req.user);
     const rawText = String(b.text ?? '').trim();
     if (rawText.length > NEIGH_LIMIT) fail(400, `A neigh is ${NEIGH_LIMIT} characters at most. Keep it short.`);
     const text = cleanText(rawText, NEIGH_LIMIT);
@@ -115,7 +114,14 @@ r.post('/posts', upload.single('image'), (req, res) => {
       });
     }
 
-    const loc = locationFrom(b, req.user);
+    // New rules: a neigh or a piece of news is posted from one of your own
+    // places, or from where you verifiably are. A meetup keeps a free venue.
+    let loc;
+    if (isNew() && type !== 'event') {
+      const origin = postingOrigin(req.user, b.from);
+      Object.assign(extra, origin.extra);
+      loc = { lat: origin.lat, lng: origin.lng, exact: false };
+    } else loc = locationFrom(b, req.user);
     // An exact pin is kept (a venue or a flat) unless the host is keeping the
     // venue for people going; a neighbourhood is always fuzzed.
     const point = loc.exact && !extra.venue_private ? { lat: loc.lat, lng: loc.lng } : jitter(loc.lat, loc.lng, 350);
@@ -129,11 +135,11 @@ r.post('/posts', upload.single('image'), (req, res) => {
 
     const info = db
       .prepare(
-        `INSERT INTO posts (user_id, type, text, title, image, price, starts_at, extra, lat, lng, place_id, group_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO posts (user_id, type, text, title, image, price, starts_at, extra, lat, lng, place_id, group_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(req.user.id, type, text, title, image, price, startsAt, JSON.stringify(extra), point.lat, point.lng,
-        nearestPlace(point.lat, point.lng).id, groupId);
+        nearestPlace(point.lat, point.lng).id, groupId, iso());
     const postId = Number(info.lastInsertRowid);
 
     if (groupId && type === 'event') {
@@ -156,10 +162,15 @@ function loadPost(req) {
   return post;
 }
 
+// Under the new rules a neigh also says where it stands in your own
+// neighbourhood, and where it has arrived so far.
+const withReach = (post, user) =>
+  isNew() ? { ...post, pass_status: placeStatus(post.id, user.place_id), arrivals: arrivalsOf(post.id) } : post;
+
 r.get('/posts/:id', (req, res) => {
   const post = loadPost(req);
   recordViews([post], req.user.id);
-  res.json(post);
+  res.json(withReach(post, req.user));
 });
 
 r.delete('/posts/:id', (req, res) => {
@@ -186,6 +197,13 @@ r.post('/posts/:id/nod', (req, res) => {
 // hears it from you.
 r.post('/posts/:id/pass', (req, res) => {
   const post = loadPost(req);
+  // New rules: a pass is a vote for your home neighbourhood; the neigh
+  // arrives there once enough residents have passed it on.
+  if (isNew()) {
+    assertCanSpeak(req.user);
+    passOn(req.user, post);
+    return res.json(withReach(loadPost(req), req.user));
+  }
   if (post.mine) fail(400, 'It’s your neigh — it already starts in your neighbourhood.');
   if (post.passed) {
     db.prepare('DELETE FROM passes WHERE post_id = ? AND user_id = ?').run(post.id, req.user.id);
@@ -201,7 +219,8 @@ r.post('/posts/:id/pass', (req, res) => {
 r.post('/posts/:id/rsvp', (req, res) => {
   const post = loadPost(req);
   if (post.type !== 'event') fail(400, 'Only meetups take RSVPs.');
-  const status = ['going', 'maybe'].includes(req.body.status) ? req.body.status : null;
+  // 'no' is "can't make it": kept so the answer stays visible, never counted.
+  const status = ['going', 'maybe', 'no'].includes(req.body.status) ? req.body.status : null;
   if (!status) {
     db.prepare('DELETE FROM rsvps WHERE post_id = ? AND user_id = ?').run(post.id, req.user.id);
   } else {
@@ -274,6 +293,7 @@ r.post('/posts/:id/chimes', (req, res) => {
   const post = loadPost(req);
   const text = cleanText(req.body.text, NEIGH_LIMIT);
   if (!text) fail(400, 'Write something first.');
+  assertCanSpeak(req.user);
   db.prepare('INSERT INTO comments (post_id, user_id, text) VALUES (?, ?, ?)').run(post.id, req.user.id, text);
   notify({ userId: post.author.id, actorId: req.user.id, kind: 'chime', postId: post.id, body: `chimed in: ${text.slice(0, 80)}` });
   res.status(201).json(chimesFor(post.id, req.user.id));

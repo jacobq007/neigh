@@ -153,7 +153,7 @@ export default function ShopDashboard() {
           <h2 className="listing-h">Claims and visits by day</h2>
           <div className="bars">
             {d.days.map((x) => (
-              <div key={x.key} className="bar">
+              <div key={x.key} className="day-bar">
                 <span className="bar-fill" style={{ height: `${(x.count / maxDay) * 100}%` }} />
                 <span className="bar-label">{x.label}</span>
               </div>
@@ -205,7 +205,7 @@ export default function ShopDashboard() {
           </p>
         </>
       ) : (
-        <section className="plans">
+        <section className="shop-plans">
           <div className="plan">
             <span className="plan-tag">Your plan</span>
             <strong>Free</strong>

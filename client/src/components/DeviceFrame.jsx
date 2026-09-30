@@ -36,7 +36,7 @@ const THEME_ITEMS = [
 // Everything inside (sticky bars, the tab bar, sheets) is laid out against the
 // frame, because the frame creates the containing block for fixed elements.
 export default function DeviceFrame({ children }) {
-  const { theme, setTheme } = useApp();
+  const { theme, setTheme, meta } = useApp();
   // Anything roomier than a phone gets the frame (a phone itself never does).
   const wide = useMedia('(min-width: 540px) and (min-height: 480px)');
   const [on, setOn] = useState(() => {
@@ -97,6 +97,12 @@ export default function DeviceFrame({ children }) {
         <button className="btn soft sm" onClick={() => toggle(false)}>
           <Icon name="expand" size={16} /> Full width
         </button>
+        {/* Development only: the city simulator for testing the rules. */}
+        {meta?.sim && (
+          <a className="btn soft sm" href="/sim.html">
+            <Icon name="around" size={16} /> Simulator
+          </a>
+        )}
       </div>
     </div>
   );

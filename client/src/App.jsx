@@ -1,4 +1,4 @@
-import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from './app-context.jsx';
 import Avatar from './components/Avatar.jsx';
 import { Icon } from './components/icons.jsx';
@@ -9,7 +9,7 @@ import Welcome from './pages/Welcome.jsx';
 import Login from './pages/Login.jsx';
 import Join from './pages/Join.jsx';
 import Feed from './pages/Feed.jsx';
-import MapPage from './pages/MapPage.jsx';
+import Market from './pages/Market.jsx';
 import Compose from './pages/Compose.jsx';
 import Meet from './pages/Meet.jsx';
 import GroupDetail from './pages/GroupDetail.jsx';
@@ -30,6 +30,7 @@ import ShopPage from './pages/ShopPage.jsx';
 import ShopDashboard from './pages/ShopDashboard.jsx';
 import ShopSetup from './pages/ShopSetup.jsx';
 import ShopOffer from './pages/ShopOffer.jsx';
+import Review from './pages/Review.jsx';
 
 function TabBar() {
   const { me } = useApp();
@@ -43,7 +44,7 @@ function TabBar() {
   if (me.access === 'lister') {
     return (
       <nav className="tabbar">
-        {tab('/map', 'Market', <Icon name="tag" size={24} />)}
+        {tab('/market', 'Market', <Icon name="tag" size={24} />, true)}
         {tab('/market/mine', 'Yours', <Icon name="bookmark" size={24} />)}
         {tab('/', 'Key', <Icon name="key" size={24} />, true)}
         {tab(`/u/${me.username}`, 'You', <Avatar user={me} size={24} />)}
@@ -53,7 +54,7 @@ function TabBar() {
   return (
     <nav className="tabbar">
       {tab('/', 'Around', <Icon name="around" size={24} />, true)}
-      {tab('/map', 'Map', <Icon name="map" size={24} />)}
+      {tab('/market', 'Market', <Icon name="tag" size={24} />)}
       {tab('/meet', 'Meet', <Icon name="meet" size={24} />)}
       {tab(`/u/${me.username}`, 'You', <Avatar user={me} size={24} />)}
     </nav>
@@ -74,12 +75,11 @@ function ComposeButton() {
 const BARE = ['/new', '/l/', '/market/list-home', '/market/sell', '/shop/setup', '/shop/offer'];
 
 function Shell() {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const { me } = useApp();
   const bare = BARE.some((p) => pathname.startsWith(p));
   // The Market has its own button ("List your home", "Sell something").
-  const market = pathname === '/map' && new URLSearchParams(search).get('m') === 'market';
-  const main = me.access !== 'lister' && !market && ['/', '/map', '/meet', `/u/${me.username}`].includes(pathname);
+  const main = me.access !== 'lister' && ['/', '/meet', `/u/${me.username}`].includes(pathname);
   return (
     <div className={`app${bare ? '' : ' with-tabs'}`}>
       <div className="page-wrap" key={pathname}>
@@ -103,6 +103,15 @@ function Bare() {
 function OldPost() {
   const { id } = useParams();
   return <Navigate to={`/n/${id}`} replace />;
+}
+
+// The Map tab became the Market: old links land on the same shelf and view.
+function OldMap() {
+  const [params] = useSearchParams();
+  const next = new URLSearchParams();
+  for (const k of ['k', 'v']) if (params.get(k)) next.set(k, params.get(k));
+  const query = next.toString();
+  return <Navigate to={`/market${query ? `?${query}` : ''}`} replace />;
 }
 
 export default function App() {
@@ -131,7 +140,8 @@ export default function App() {
         {me?.access === 'lister' ? (
           <Route element={<Shell />}>
             <Route index element={<KeyGate />} />
-            <Route path="map" element={<MapPage />} />
+            <Route path="market" element={<Market />} />
+            <Route path="map" element={<OldMap />} />
             <Route path="l/:id" element={<Listing />} />
             <Route path="market/list-home" element={<ListHome />} />
             <Route path="market/mine" element={<MarketMine />} />
@@ -143,7 +153,8 @@ export default function App() {
         ) : me ? (
           <Route element={<Shell />}>
             <Route index element={<Feed />} />
-            <Route path="map" element={<MapPage />} />
+            <Route path="market" element={<Market />} />
+            <Route path="map" element={<OldMap />} />
             <Route path="new" element={<Compose />} />
             <Route path="meet" element={<Meet />} />
             <Route path="groups" element={<Navigate to="/meet?tab=groups" replace />} />
@@ -161,11 +172,12 @@ export default function App() {
             <Route path="market/list-home" element={<ListHome />} />
             <Route path="market/sell" element={<SellThing />} />
             <Route path="market/mine" element={<MarketMine />} />
-            <Route path="market" element={<Navigate to="/map?m=market" replace />} />
             <Route path="s/:id" element={<ShopPage />} />
             <Route path="shop" element={<ShopDashboard />} />
             <Route path="shop/setup" element={<ShopSetup />} />
             <Route path="shop/offer/new" element={<ShopOffer />} />
+            <Route path="review" element={<Review />} />
+            <Route path="admin" element={<Review admin />} />
             <Route path="join/*" element={<Navigate to="/" replace />} />
             <Route path="list-your-home" element={<Navigate to="/market/list-home" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
