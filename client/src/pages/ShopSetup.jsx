@@ -174,7 +174,7 @@ export default function ShopSetup() {
     }
   };
 
-  const back = () => (step > 0 ? setStep(step - 1) : window.history.state?.idx > 0 ? navigate(-1) : navigate('/map?m=market&k=shops'));
+  const back = () => (step > 0 ? setStep(step - 1) : window.history.state?.idx > 0 ? navigate(-1) : navigate('/market?k=shops'));
 
   return (
     <div className="page flow">

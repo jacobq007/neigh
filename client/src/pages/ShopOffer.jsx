@@ -159,7 +159,7 @@ export default function ShopOffer() {
               <input value={f.title} onChange={set('title')} maxLength={90} placeholder="e.g. 2-for-1 cutting chai for students" />
             </Field>
             {suggestions.length > 0 && !f.title && (
-              <div className="suggest">
+              <div className="headline-ideas">
                 {suggestions.map((s) => (
                   <button type="button" key={s} onClick={() => set('title')(s)}>
                     {s}

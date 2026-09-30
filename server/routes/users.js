@@ -4,16 +4,18 @@ import { Router } from 'express';
 import { db, UPLOAD_DIR } from '../db.js';
 import { requireAuth, requireMember } from '../auth.js';
 import { jitter, nearestPlace, placeById } from '../places.js';
-import { getPost, plansOf, postsByUser, privateUser, publicUser, rollRecurring, searchPosts } from '../queries.js';
+import { getPost, plansOf, postsByUser, privateUser, publicUser, rollRecurring } from '../queries.js';
 import { levelFor, standingFor } from '../standing.js';
 import { centerFrom, cleanPhone, cleanText, fail, upload, uploadedUrl } from '../util.js';
+import { moveHome } from '../moves.js';
+import { isNew } from '../rules.js';
 
 const r = Router();
 r.use(requireAuth);
 // Owners without a key can see their own page, not other people's.
-r.use(['/users', '/search'], (req, res, next) => {
+r.use('/users', (req, res, next) => {
   if (req.user.access !== 'lister') return next();
-  if (req.baseUrl.endsWith('/users') && req.path.slice(1).toLowerCase() === req.user.username.toLowerCase()) return next();
+  if (req.path.slice(1).toLowerCase() === req.user.username.toLowerCase()) return next();
   return requireMember(req, res, next);
 });
 
@@ -106,6 +108,8 @@ r.patch('/me', (req, res) => {
     const place = placeById(b.place_id) || fail(400, 'Unknown neighbourhood.');
     ({ lat, lng } = jitter(place.lat, place.lng, 250));
     placeId = nearestPlace(lat, lng).id;
+    // New rules: moving home is limited and has a settling-in period.
+    if (isNew()) moveHome(u, { lat, lng });
   }
 
   db.prepare(
@@ -152,27 +156,6 @@ r.get('/notifications', (req, res) => {
 r.post('/notifications/read', (req, res) => {
   db.prepare('UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0').run(req.user.id);
   res.json({ ok: true });
-});
-
-r.get('/search', (req, res) => {
-  const q = cleanText(req.query.q, 60);
-  if (q.length < 2) return res.json({ users: [], groups: [], posts: [] });
-  const like = `%${q}%`;
-  const users = db
-    .prepare(
-      'SELECT * FROM users WHERE username LIKE ? OR name LIKE ? OR business_name LIKE ? OR bio LIKE ? ORDER BY is_business DESC, name LIMIT 12'
-    )
-    .all(like, like, like, like)
-    .map(publicUser);
-  const groups = db
-    .prepare(
-      `SELECT g.id, g.name, g.icon, g.category, g.place_id,
-        (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
-       FROM community_groups g WHERE g.name LIKE ? OR g.description LIKE ? OR g.category LIKE ? LIMIT 12`
-    )
-    .all(like, like, like)
-    .map((g) => ({ ...g, place: placeById(g.place_id)?.name }));
-  res.json({ users, groups, posts: searchPosts({ me: req.user, center: centerFrom(req), q }) });
 });
 
 export default r;

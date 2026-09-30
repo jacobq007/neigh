@@ -25,6 +25,9 @@ const KIND = {
   listing: 'clock',
   alert: 'bell',
   recommend: 'shop',
+  review: 'shield',
+  moderation: 'shield',
+  arrive: 'pass',
 };
 
 const LISTING_KINDS = ['visit', 'visit_ok', 'visit_no', 'hold', 'vouch', 'listing', 'alert'];
@@ -32,6 +35,7 @@ const LISTING_KINDS = ['visit', 'visit_ok', 'visit_no', 'hold', 'vouch', 'listin
 function target(n) {
   if (n.post && (LISTING_KINDS.includes(n.kind) || n.post.type === 'rental' || n.post.type === 'item')) return `/l/${n.post.id}`;
   if (n.kind === 'recommend') return '/shop';
+  if (n.kind === 'review') return '/review';
   if (n.post) return `/n/${n.post.id}`;
   if (n.group) return `/g/${n.group.id}`;
   if (n.actor) return `/u/${n.actor.username}`;

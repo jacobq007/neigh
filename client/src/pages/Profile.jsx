@@ -173,7 +173,7 @@ export default function Profile() {
 
         <div className="id-meta">
           <span>
-            <Icon name="pin" size={14} strokeWidth={2} /> {u.place}
+            <Icon name="pin" size={14} strokeWidth={2} /> {u.settling ? `New in ${u.place}` : u.place}
           </span>
           <span>
             <Icon name="calendar" size={14} strokeWidth={2} /> Neighbour since {monthYear(u.created_at)}

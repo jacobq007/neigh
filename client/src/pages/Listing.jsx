@@ -16,7 +16,7 @@ const CONDITIONS = ['New', 'Like new', 'Good', 'Fair', 'For parts'];
 function Fact({ label, value }) {
   if (value == null || value === '' || value === false) return null;
   return (
-    <div className="fact">
+    <div className="lfact">
       <span>{label}</span>
       <strong>{value}</strong>
     </div>
@@ -42,7 +42,7 @@ function HomeFacts({ post }) {
   const comes = [...(x.furnished_with || []).filter((f) => f !== 'AC'), x.ac_count ? plural(x.ac_count, 'AC') : (x.furnished_with || []).includes('AC') && 'AC'].filter(Boolean);
   return (
     <>
-      <div className="facts">
+      <div className="lfacts">
         <Fact label="Deposit" value={x.deposit ? `${rupees(x.deposit)}${months ? ` · ${months} mo` : ''}` : 'None'} />
         <Fact label="Maintenance" value={x.maintenance === 'included' ? 'Included' : x.maintenance ? `${rupees(x.maintenance)}/mo` : 'Ask'} />
         <Fact label="Area" value={x.area_sqft && `${x.area_sqft.toLocaleString('en-IN')} sq ft`} />
@@ -87,7 +87,7 @@ function ThingFacts({ post }) {
           <span>{x.flaws}</span>
         </div>
       )}
-      <div className="facts three">
+      <div className="lfacts three">
         <Fact label="Bought" value={x.bought_year && `${x.bought_year}${x.bill ? ' · bill' : ''}`} />
         <Fact label="Size" value={x.size} />
         <Fact label="Handover" value={(x.handover || []).map((h) => (h === 'drop' && x.drop_km ? `Drops within ${x.drop_km} km` : HANDOVER_LABEL[h])).join(', ')} />
@@ -519,7 +519,7 @@ export default function Listing() {
   const home = listing.type === 'rental';
   const closed = listing.status === 'closed';
   const visit = listing.visit;
-  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(`/map?m=market&k=${home ? 'homes' : 'things'}`));
+  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(`/market?k=${home ? 'homes' : 'things'}`));
   const shareLink = async () => {
     const url = `${window.location.origin}/l/${listing.id}`;
     try {

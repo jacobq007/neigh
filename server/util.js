@@ -4,6 +4,8 @@ import path from 'node:path';
 import multer from 'multer';
 import { UPLOAD_DIR } from './db.js';
 import { CITY, distanceKm, placeById } from './places.js';
+import { feedPoint } from './presence.js';
+import { isNew, rules } from './rules.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -59,15 +61,20 @@ export const truthy = (v) => v === true || v === 'true' || v === '1' || v === 1 
 // Anything further than this from the city centre is outside the service area.
 const SERVICE_RADIUS_KM = 60;
 export const inCity = (lat, lng) =>
-  Number.isFinite(lat) && Number.isFinite(lng) && distanceKm(lat, lng, CITY.lat, CITY.lng) <= SERVICE_RADIUS_KM;
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  distanceKm(lat, lng, CITY.lat, CITY.lng) <= (isNew() ? rules().city_km : SERVICE_RADIUS_KM);
 
-// Where the viewer is looking from: an explicit ?lat&lng (exploring another
-// area, or their live location), otherwise their home neighbourhood.
+// Where the viewer is looking from. An explicit ?lat&lng is them looking
+// around another area by hand. Otherwise, today's rules: always home. New
+// rules: home, their work place, or the neighbourhood they're visiting
+// (?at=home|work is them choosing one of their own places).
 export function centerFrom(req) {
   const lat = parseFloat(req.query.lat);
   const lng = parseFloat(req.query.lng);
-  if (inCity(lat, lng)) return { lat, lng };
-  return { lat: req.user.lat, lng: req.user.lng };
+  if (inCity(lat, lng)) return { lat, lng, peek: true };
+  const p = feedPoint(req.user, req.query.at);
+  return { lat: p.lat, lng: p.lng };
 }
 
 // Resolve a location from a form: exact pin (lat/lng) or a neighbourhood id.

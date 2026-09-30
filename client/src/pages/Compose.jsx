@@ -46,7 +46,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const localInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 export default function Compose() {
-  const { me, showToast } = useApp();
+  const { me, showToast, isNew, center } = useApp();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const asked = params.get('kind') || params.get('type');
@@ -73,6 +73,17 @@ export default function Compose() {
   const [groupId, setGroupId] = useState(params.get('group') || '');
   const [picker, setPicker] = useState(false);
   const [audience, setAudience] = useState(false);
+  // New rules: a neigh is posted from one of your own places, or from the
+  // neighbourhood you're in right now. (A meetup still takes any venue.)
+  const origins = useMemo(() => {
+    const list = [{ from: 'home', label: me.place, icon: 'house', hint: 'Your home neighbourhood' }];
+    if (me.work) list.push({ from: 'work', label: me.work.place, icon: 'shop', hint: 'Where you work or study' });
+    if (me.presence?.kind === 'visiting') list.push({ from: 'here', label: me.presence.place, icon: 'pin', hint: `You’re here now. It will say “visiting from ${me.place}”.` });
+    return list;
+  }, [me]);
+  const [from, setFrom] = useState(center?.kind === 'visiting' ? 'here' : center?.kind === 'work' ? 'work' : 'home');
+  const [originSheet, setOriginSheet] = useState(false);
+  const origin = origins.find((o) => o.from === from) || origins[0];
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
   const textRef = useRef(null);
@@ -128,7 +139,8 @@ export default function Compose() {
     }[kind];
     for (const k of fields) form.set(k, typeof f[k] === 'boolean' ? String(f[k]) : f[k]);
     if (kind === 'event') form.set('starts_at', new Date(f.starts_at).toISOString());
-    if (place.exact) {
+    if (fixed) form.set('from', origin.from);
+    else if (place.exact) {
       form.set('lat', place.lat);
       form.set('lng', place.lng);
     } else form.set('place_id', place.place_id);
@@ -146,6 +158,8 @@ export default function Compose() {
   };
 
   const group = groups.find((g) => String(g.id) === String(groupId));
+  const fixed = isNew && kind !== 'event';
+  const whereLabel = fixed ? origin.label : place.label;
   const placeholder = group
     ? {
         post: `Say something to ${group.name}…`,
@@ -153,7 +167,7 @@ export default function Compose() {
         event: 'What should people expect? Who is it for?',
       }[kind]
     : {
-        post: `What’s the word around ${place.label}?`,
+        post: `What’s the word around ${whereLabel}?`,
         news: 'What should the neighbourhood know?',
         event: 'What should people expect? Who is it for?',
       }[kind];
@@ -184,7 +198,7 @@ export default function Compose() {
           <Icon name={group ? group.icon || 'circle' : 'around'} size={15} strokeWidth={2} />
         </span>
         <span className="audience-text">
-          <strong>{group ? group.name : `Everyone around ${place.label}`}</strong>
+          <strong>{group ? group.name : `Everyone around ${whereLabel}`}</strong>
           <small>{group ? `The group, and neighbours nearby as from the group` : 'Nearest neighbours first, then wider'}</small>
         </span>
         <Icon name="chevronDown" size={18} />
@@ -286,14 +300,48 @@ export default function Compose() {
           <Icon name="photo" size={21} />
         </button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickPhoto} />
-        <button className="tool wide" onClick={() => setPicker(true)}>
-          <Icon name="pin" size={18} />
-          <span>{place.label}</span>
+        <button className="tool wide" onClick={() => (fixed ? setOriginSheet(true) : setPicker(true))}>
+          <Icon name={fixed ? origin.icon : 'pin'} size={18} />
+          <span>{whereLabel}</span>
         </button>
         <CharRing used={text.length} />
       </div>
 
       <PlacePicker open={picker} onClose={() => setPicker(false)} onPick={setPlace} value={place} allowPin title="Where is this?" />
+
+      <Sheet open={originSheet} onClose={() => setOriginSheet(false)} title="Post from">
+        <div className="dest">
+          {origins.map((o) => (
+            <button
+              type="button"
+              key={o.from}
+              className={`dest-row${o.from === origin.from ? ' on' : ''}`}
+              onClick={() => {
+                setFrom(o.from);
+                setOriginSheet(false);
+              }}
+            >
+              <span className="dest-mark">
+                <Icon name={o.icon} size={19} />
+              </span>
+              <span className="dest-text">
+                <strong>{o.label}</strong>
+                <small>{o.hint}</small>
+              </span>
+              {o.from === origin.from && <Icon name="check" size={18} />}
+            </button>
+          ))}
+          <p className="dest-note">
+            You post from your own places, or from where you are right now. You can look around any neighbourhood, but not post into it from afar.
+            {!me.work && (
+              <>
+                {' '}
+                <Link to="/settings">Add where you work or study</Link>
+              </>
+            )}
+          </p>
+        </div>
+      </Sheet>
 
       <Sheet open={audience} onClose={() => setAudience(false)} title="Where should this go?" tall>
         <div className="dest">
@@ -302,7 +350,7 @@ export default function Compose() {
               <Icon name="around" size={20} />
             </span>
             <span className="dest-text">
-              <strong>Everyone around {place.label}</strong>
+              <strong>Everyone around {whereLabel}</strong>
               <small>Nearest neighbours see it first; it widens across the city from there.</small>
             </span>
             {!group && <Icon name="check" size={18} />}

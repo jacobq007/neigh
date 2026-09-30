@@ -278,21 +278,19 @@ function activeOffers(shopId, req) {
   );
 }
 
-// "Around the corner": shops nearby, open ones and ones with an offer easy to find.
-r.get('/shops', (req, res) => {
-  const center = centerFrom(req);
-  const km = Math.min(Math.max(parseFloat(req.query.km) || 12, 1), 30);
+// Shops within km of a point, nearest first, each with its live offer. A
+// search word matches the name, what it sells and what's on its menu.
+export function shopsNear({ me, center, km = 12, category = null, q = '' }) {
   const box = boundingBox(center.lat, center.lng, km);
   let rows = db
     .prepare('SELECT * FROM shops WHERE lat BETWEEN :minLat AND :maxLat AND lng BETWEEN :minLng AND :maxLng')
     .all(box)
     .filter((s) => distanceKm(center.lat, center.lng, s.lat, s.lng) <= km);
-  const category = pick(SHOP_CATEGORIES, req.query.category);
   if (category) rows = rows.filter((s) => s.category === category);
-  const q = cleanText(req.query.q, 40).toLowerCase();
-  if (q) {
-    const itemHits = new Set(db.prepare('SELECT DISTINCT shop_id FROM shop_items WHERE LOWER(name) LIKE ?').all(`%${q}%`).map((x) => x.shop_id));
-    rows = rows.filter((s) => itemHits.has(s.id) || [s.name, s.category, s.tagline, s.sells].join(' ').toLowerCase().includes(q));
+  const word = q.toLowerCase();
+  if (word) {
+    const itemHits = new Set(db.prepare('SELECT DISTINCT shop_id FROM shop_items WHERE LOWER(name) LIKE ?').all(`%${word}%`).map((x) => x.shop_id));
+    rows = rows.filter((s) => itemHits.has(s.id) || [s.name, s.category, s.tagline, s.sells].join(' ').toLowerCase().includes(word));
   }
   const ids = rows.map((s) => s.id);
   const offers = ids.length
@@ -304,9 +302,19 @@ r.get('/shops', (req, res) => {
         )
         .all(...ids, new Date().toISOString())
     : [];
-  let shops = rows
-    .map((s) => ({ ...shapeShop(s, req.user, center), offer: offers.find((o) => o.shop_id === s.id) || null }))
-    .sort((a, b) => a.dist - b.dist);
+  return rows.map((s) => ({ ...shapeShop(s, me, center), offer: offers.find((o) => o.shop_id === s.id) || null })).sort((a, b) => a.dist - b.dist);
+}
+
+// "Around the corner": shops nearby, open ones and ones with an offer easy to find.
+r.get('/shops', (req, res) => {
+  const km = Math.min(Math.max(parseFloat(req.query.km) || 12, 1), 30);
+  let shops = shopsNear({
+    me: req.user,
+    center: centerFrom(req),
+    km,
+    category: pick(SHOP_CATEGORIES, req.query.category),
+    q: cleanText(req.query.q, 40),
+  });
   if (truthy(req.query.open)) shops = shops.filter((s) => s.open.now);
   if (truthy(req.query.offer)) shops = shops.filter((s) => s.offer);
 

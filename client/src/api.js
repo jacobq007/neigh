@@ -1,7 +1,14 @@
 const TOKEN_KEY = 'neigh.token';
 
+// The simulator (development only) shows the app in a frame, signed in as
+// whichever person is selected there. That login arrives in the address and
+// is kept in memory only, so it never replaces your own.
+const simToken = new URLSearchParams(window.location.search).get('sim');
+export const inSim = !!simToken;
+
 export const tokenStore = {
   get() {
+    if (simToken) return simToken;
     try {
       return localStorage.getItem(TOKEN_KEY);
     } catch {
@@ -9,11 +16,13 @@ export const tokenStore = {
     }
   },
   set(token) {
+    if (simToken) return;
     try {
       localStorage.setItem(TOKEN_KEY, token);
     } catch {}
   },
   clear() {
+    if (simToken) return;
     try {
       localStorage.removeItem(TOKEN_KEY);
     } catch {}
@@ -50,11 +59,12 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
   return data;
 }
 
-// Append the viewer's current vantage point (when exploring elsewhere).
-// Rounded to ~100 m: plenty for "what's nearby", and live GPS never leaves
-// the phone at full precision.
+// Append the viewer's vantage point: a neighbourhood they're looking around
+// by hand (rounded to ~100 m), or one of their own places they've chosen
+// (home or work). Otherwise the server decides from where they are.
 export function withCenter(path, center) {
-  if (!center?.custom) return path;
   const sep = path.includes('?') ? '&' : '?';
-  return `${path}${sep}lat=${center.lat.toFixed(3)}&lng=${center.lng.toFixed(3)}`;
+  if (center?.custom) return `${path}${sep}lat=${center.lat.toFixed(3)}&lng=${center.lng.toFixed(3)}`;
+  if (center?.pin) return `${path}${sep}at=${center.pin}`;
+  return path;
 }

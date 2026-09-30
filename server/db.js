@@ -294,6 +294,105 @@ addColumn('users', 'access', "TEXT NOT NULL DEFAULT 'member'");
 addColumn('community_groups', 'icon', "TEXT NOT NULL DEFAULT 'circle'");
 addColumn('rsvps', 'status', "TEXT NOT NULL DEFAULT 'going'");
 
+// v1.4: where you are, not just where you live.
+// The latest location reading, and the zone the app has settled on from it:
+// 'home', 'work', 'visiting' (another neighbourhood) or 'away' (out of the
+// city). A candidate zone waits here until it has held for long enough.
+addColumn('users', 'here_lat', 'REAL');
+addColumn('users', 'here_lng', 'REAL');
+addColumn('users', 'here_acc', 'REAL');
+addColumn('users', 'here_at', 'TEXT');
+addColumn('users', 'zone_kind', 'TEXT');
+addColumn('users', 'zone_place_id', 'TEXT');
+addColumn('users', 'zone_since', 'TEXT');
+addColumn('users', 'cand_place_id', 'TEXT');
+addColumn('users', 'cand_since', 'TEXT');
+// An optional second place: where they work or study.
+addColumn('users', 'work_place_id', 'TEXT');
+addColumn('users', 'work_lat', 'REAL');
+addColumn('users', 'work_lng', 'REAL');
+addColumn('users', 'work_set_at', 'TEXT');
+// Moving home is limited: when it last changed, how often, and the waits
+// that follow a move (settling in; posting from the new home).
+addColumn('users', 'home_set_at', 'TEXT');
+addColumn('users', 'home_moves', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'settle_until', 'TEXT');
+addColumn('users', 'post_hold_until', 'TEXT');
+// Moderation: strikes from juries, and the pause or suspension that follows.
+addColumn('users', 'strikes', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'paused_until', 'TEXT');
+addColumn('users', 'suspended_at', 'TEXT');
+addColumn('users', 'keys_frozen_until', 'TEXT');
+// People made by the simulator (development only); wiped with one call.
+addColumn('users', 'is_sim', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('posts', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
+// A pass is a vote for the passer's home neighbourhood. Newcomers' count half.
+addColumn('passes', 'place_id', 'TEXT');
+addColumn('passes', 'weight', 'REAL NOT NULL DEFAULT 1');
+db.exec('UPDATE passes SET place_id = (SELECT place_id FROM users u WHERE u.id = passes.user_id) WHERE place_id IS NULL');
+
+db.exec(`
+-- A neigh "arrives" in a neighbourhood once enough of its residents have
+-- passed it on. One row per neigh and neighbourhood, anchored at its centre.
+CREATE TABLE IF NOT EXISTS arrivals (
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  place_id TEXT NOT NULL,
+  lat REAL NOT NULL,
+  lng REAL NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (post_id, place_id)
+);
+CREATE INDEX IF NOT EXISTS arrivals_geo ON arrivals (lat, lng);
+
+-- "Not for here": a resident saying a neigh doesn't belong in their
+-- neighbourhood. Each one cancels a pass.
+CREATE TABLE IF NOT EXISTS flags (
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  place_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (post_id, user_id)
+);
+
+-- A reported neigh under review: by a jury of locals, or by an admin for
+-- the serious reasons (scams, threats).
+CREATE TABLE IF NOT EXISTS cases (
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL UNIQUE REFERENCES posts(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'jury',
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  opened_at TEXT NOT NULL,
+  closed_at TEXT,
+  note TEXT
+);
+CREATE TABLE IF NOT EXISTS case_jurors (
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  vote TEXT,
+  voted_at TEXT,
+  PRIMARY KEY (case_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS mutes (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  muted_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (user_id, muted_id)
+);
+CREATE INDEX IF NOT EXISTS users_place ON users (place_id);
+CREATE INDEX IF NOT EXISTS passes_post_place ON passes (post_id, place_id);
+`);
+
 // v1.3: posts used to allow only a fixed list of types (no second-hand items)
 // and had no listing columns. SQLite can't drop a CHECK in place, so rebuild
 // the table once, keeping every row and id.
