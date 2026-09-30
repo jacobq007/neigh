@@ -11,7 +11,6 @@
     "dev": "concurrently -k -n api,web -c magenta,cyan \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "node --watch-path=server --disable-warning=ExperimentalWarning server/index.js --dev --port=4000",
     "dev:client": "vite",
-    "mobile": "npm --prefix mobile start",
     "build": "vite build",
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "seed": "node --disable-warning=ExperimentalWarning server/seed.js --reset",

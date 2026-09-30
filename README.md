@@ -19,20 +19,6 @@ Open http://localhost:5173 and tap **"Look around as a Navrangpura neighbour"** 
 - `npm run seed` wipes the database and reseeds it.
 - **On your phone:** run `npm run dev`, then open the "Network" address Vite prints (same Wi-Fi). "Use my current location" needs HTTPS on phones, so pick a neighbourhood from the list instead when testing that way.
 
-### In Expo Go
-
-The [mobile/](mobile) folder is a small Expo app that shows neigh full-screen inside [Expo Go](https://expo.dev/go). WhatsApp, Call and other outside links open in their own apps, and Android's back button steps back through pages.
-
-```bash
-cd mobile && npm install     # once
-npm run dev                  # terminal 1, in the project folder: starts neigh
-npm run mobile               # terminal 2, in the project folder: prints a QR code
-```
-
-Scan the QR code with Expo Go (Android) or the Camera app (iPhone). Your phone and computer need to be on the same Wi-Fi. The app finds your computer's address from Expo and loads neigh from port 5173. To load it from somewhere else, such as a deployed server, start it with `EXPO_PUBLIC_WEB_URL=https://your-server npm run mobile`.
-
-If the phone says it can't reach neigh, check that `npm run dev` is still running and that your computer's firewall lets Node.js accept connections on private networks. As in a phone's browser, "Use my current location" needs HTTPS, so pick a neighbourhood from the list.
-
 ## The words
 
 Twitter had tweets. neigh has its own vocabulary, all in [client/src/lib/words.js](client/src/lib/words.js) so it's one edit to rename:
@@ -72,7 +58,6 @@ server/            Express API + SQLite (node:sqlite)
 client/src/        React (Vite) mobile-first web app
   pages/           Feed, Map, Create, Groups, Profile, Invite, Join, …
   components/      PostCard (all card types), PlacePicker, …
-mobile/            Expo app that opens neigh in Expo Go (a WebView)
 data/              database + uploaded photos (created on first run; back this up)
 ```
 
