@@ -333,6 +333,43 @@ export function NeighPanel({ neigh, view, places, reasons, model, act, nearby, o
 
 // The numbers behind the rules. Each change takes effect at once, in the
 // simulator and in the app beside it.
+// The feed's rings, typed in as five distances.
+function RingsEditor({ rings, onChange }) {
+  const [draft, setDraft] = useState(rings.map(String));
+  useEffect(() => setDraft(rings.map(String)), [rings]);
+  const values = draft.map(Number);
+  const ok = values.every((v, i) => Number.isFinite(v) && v > 0 && v <= 60 && (i === 0 || v > values[i - 1]));
+  const changed = values.some((v, i) => v !== rings[i]);
+  return (
+    <section>
+      <h3>Feed rings</h3>
+      <p className="sim-hint">The feed starts in the first ring and widens through the others as people scroll. The first is the neighbourhood; the last is the whole city.</p>
+      <div className="sim-act">
+        {draft.map((v, i) => (
+          <input
+            key={i}
+            className="sim-num sm"
+            type="number"
+            step="0.1"
+            min="0.1"
+            max="60"
+            value={v}
+            onChange={(e) => setDraft((d) => d.map((x, j) => (j === i ? e.target.value : x)))}
+            aria-label={`Ring ${i + 1} in km`}
+          />
+        ))}
+        <span>km</span>
+      </div>
+      <div className="sim-act">
+        <button type="button" className="btn primary sm" disabled={!ok || !changed} onClick={() => onChange({ rings: values })}>
+          Use these rings
+        </button>
+        {!ok && <span className="sim-note">Each ring must be bigger than the one before, up to 60 km.</span>}
+      </div>
+    </section>
+  );
+}
+
 export function RulesPanel({ rules, dials, onChange, onReset }) {
   const [draft, setDraft] = useState(rules);
   useEffect(() => setDraft(rules), [rules]);
@@ -355,6 +392,7 @@ export function RulesPanel({ rules, dials, onChange, onReset }) {
             : 'The feed always starts from home; one pass carries a neigh straight to the passer’s neighbourhood; anyone can post anywhere in the city.'}
         </p>
       </section>
+      {rules.rings && <RingsEditor rings={rules.rings} onChange={onChange} />}
       {groups.map((g) => (
         <section key={g}>
           <h3>{g}</h3>

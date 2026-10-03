@@ -5,7 +5,7 @@ import { useApp } from '../app-context.jsx';
 import { eventParts, km, plural } from '../lib/format.js';
 import { Icon } from '../components/icons.jsx';
 import { MeetupRow } from '../components/Meetup.jsx';
-import { Empty, Segmented, Spinner, Tabs, TopBar } from '../components/ui.jsx';
+import { Empty, Segmented, Spinner, Tabs } from '../components/ui.jsx';
 
 const FILTERS = [
   { value: 'all', label: 'All' },
@@ -16,18 +16,15 @@ const FILTERS = [
 ];
 
 // How a casual meet works, borrowed from the munch: public, low-pressure,
-// newcomer-first, easy to find.
+// newcomer-first, easy to find. One line until it's opened.
 function HowItWorks() {
   const [open, setOpen] = useState(false);
   return (
     <section className={`how${open ? ' open' : ''}`}>
       <button className="how-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Icon name="cup" size={20} />
-        <span>
-          <strong>How casual meets work</strong>
-          <small>Small get-togethers, no pressure</small>
-        </span>
-        <Icon name="chevronDown" size={18} className="how-chev" />
+        <Icon name="cup" size={16} />
+        <span>How casual meets work</span>
+        <Icon name="chevronDown" size={15} className="how-chev" />
       </button>
       {open && (
         <ul>
@@ -142,14 +139,6 @@ function Meetups() {
           </section>
         ))
       )}
-      <Link to="/new?kind=event" className="host-cta">
-        <Icon name="flag" size={22} />
-        <span>
-          <strong>Host a casual meet</strong>
-          <small>Pick a public spot, a time, and how people will find you. That’s it.</small>
-        </span>
-        <Icon name="chevronRight" size={18} />
-      </Link>
     </>
   );
 }
@@ -201,31 +190,27 @@ function Groups() {
           ))}
         </div>
       )}
-      <Link to="/groups/new" className="host-cta">
-        <Icon name="users" size={22} />
-        <span>
-          <strong>Start a group</strong>
-          <small>Runners, readers, musicians, new parents. Find your people and plan meets.</small>
-        </span>
-        <Icon name="chevronRight" size={18} />
-      </Link>
     </>
   );
 }
 
+// The Meet tab. Meetups has a floating button to host one; Groups keeps a
+// quiet + in the header, there when someone wants it.
 export default function Meet() {
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'groups' ? 'groups' : 'meetups';
   return (
     <div className="page meet">
-      <TopBar
-        title="Meet"
-        right={
-          <Link to={tab === 'groups' ? '/groups/new' : '/new?kind=event'} className="icon-btn" aria-label={tab === 'groups' ? 'Start a group' : 'Host a meetup'}>
-            <Icon name="plus" size={24} />
-          </Link>
-        }
-      />
+      <header className="market-head">
+        <div className="market-head-row">
+          <h1 className="market-title">Meet</h1>
+          {tab === 'groups' && (
+            <Link to="/groups/new" className="icon-btn" aria-label="Start a group">
+              <Icon name="plus" size={24} />
+            </Link>
+          )}
+        </div>
+      </header>
       <Segmented
         items={[
           { value: 'meetups', label: 'Meetups', icon: 'cup' },
@@ -236,6 +221,12 @@ export default function Meet() {
         className="meet-seg"
       />
       {tab === 'meetups' ? <Meetups /> : <Groups />}
+      {tab === 'meetups' && (
+        <Link to="/new?kind=event" className="fab market-fab">
+          <Icon name="hostMeet" size={19} strokeWidth={2.1} />
+          <span>Host a meet</span>
+        </Link>
+      )}
     </div>
   );
 }

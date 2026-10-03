@@ -408,7 +408,7 @@ export default function Compose() {
             </span>
             <span className="dest-text">
               <strong>{me.has_shop ? 'An offer from your shop' : 'Put your shop on neigh'}</strong>
-              <small>{me.has_shop ? 'Claimed with a code at your counter' : 'A free page, offers and a stamp card'}</small>
+              <small>{me.has_shop ? 'Claimed with a code at your counter' : 'A free page and offers for neighbours'}</small>
             </span>
             <Icon name="chevronRight" size={18} className="dim" />
           </button>

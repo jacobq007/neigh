@@ -16,6 +16,14 @@ export const DEMO_ENABLED =
 
 const r = Router();
 
+// In the demo, a real key with keys left on it, so the welcome page can offer
+// "Try a sample key". Aarav's if he has any left.
+function sampleKey() {
+  if (!DEMO_ENABLED) return undefined;
+  const users = db.prepare("SELECT * FROM users WHERE invite_code IS NOT NULL ORDER BY username = 'aarav' DESC, id").all();
+  return users.find((u) => invitesLeft(u) > 0)?.invite_code;
+}
+
 r.get('/meta', (_req, res) => {
   const phoneLogin = !!process.env.SMS_WEBHOOK_URL || DEMO_ENABLED || process.argv.includes('--dev');
   const rl = rules();
@@ -26,6 +34,7 @@ r.get('/meta', (_req, res) => {
     rings: RINGS,
     inviteLimit: INVITE_LIMIT,
     demo: DEMO_ENABLED,
+    sampleKey: sampleKey(),
     phoneLogin,
     // Which location and pass-on rules the app is running, and the numbers
     // the screens need to explain them.

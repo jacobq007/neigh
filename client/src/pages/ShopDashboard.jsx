@@ -113,14 +113,6 @@ export default function ShopDashboard() {
         }
       />
 
-      <section className="counter-code">
-        <span className="dim">Today’s counter code</span>
-        <strong>{data.counter_code.split('').join(' ')}</strong>
-        <span className="dim">
-          {data.shop.stamp_goal ? 'Neighbours type this to stamp their card or use a reward. It changes every day.' : 'Turn on a stamp card in your shop settings to use it.'}
-        </span>
-      </section>
-
       <Redeem onDone={load} />
 
       <div className="dash-new">
@@ -144,7 +136,7 @@ export default function ShopDashboard() {
       <div className="tiles">
         <Tile label="Neighbours reached" value={compact(h.reached)} sub={h.reached_change != null ? `${h.reached_change >= 0 ? 'up' : 'down'} ${Math.abs(h.reached_change)}% on last week` : 'Your first week of numbers'} />
         <Tile label="Offers claimed" value={h.claims} sub={`${h.redeemed} used at the counter`} />
-        <Tile label="Visits stamped" value={h.visits} sub={`${plural(h.regulars, 'regular')}`} />
+        <Tile label="Used at your counter" value={h.redeemed} sub={h.claims ? `${Math.round((h.redeemed / h.claims) * 100)}% of claims` : 'No claims yet'} />
         <Tile label="New recommendations" value={h.recs_new} sub={`${h.recs} in all`} />
       </div>
 

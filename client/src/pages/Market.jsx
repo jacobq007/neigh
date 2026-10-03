@@ -1,5 +1,5 @@
 // The Market tab: the shops around the corner first, then homes to rent and
-// second-hand things. Homes and things can also be seen on a map.
+// second-hand things. Shops and homes can also be seen on a map.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import L from 'leaflet';
@@ -7,10 +7,10 @@ import { api, withCenter } from '../api.js';
 import { useApp } from '../app-context.jsx';
 import { plural } from '../lib/format.js';
 import { SHOP_FILTERS_KEY, pinLabel, rupeesShort } from '../lib/market.js';
-import { addTiles, homeIcon, pricePin } from '../lib/map.js';
+import { addTiles, homeIcon, pinIcon, pricePin } from '../lib/map.js';
 import { Icon } from '../components/icons.jsx';
 import PlaceSwitch from '../components/PlaceSwitch.jsx';
-import { FreeTile, HomeRow, ShopRow, ThingRow, ThingTile } from '../components/Market.jsx';
+import { FreeTile, HomeRow, ShopRow, ThingTile } from '../components/Market.jsx';
 import { Empty, Segmented, Sheet, Spinner, Switch, Tabs } from '../components/ui.jsx';
 
 const MARKET_KINDS = [
@@ -18,8 +18,8 @@ const MARKET_KINDS = [
   { value: 'homes', label: 'Homes' },
   { value: 'things', label: 'Things' },
 ];
-// Shops are a list only; homes and things can also go on the map.
-const MAP_KINDS = MARKET_KINDS.filter((k) => k.value !== 'shops');
+// Shops and homes are about where they are, so they can go on the map.
+const MAP_KINDS = MARKET_KINDS.filter((k) => k.value !== 'things');
 const SIZES = ['1 RK', '1 BHK', '2 BHK', '3 BHK', '4+ BHK'];
 const HOME_KINDS = ['Apartment', 'Independent house', 'PG or hostel', 'Room in a shared flat', 'Shop', 'Office'];
 const SUITS = ['Family', 'Working professionals', 'Students'];
@@ -426,24 +426,6 @@ function ShopsList() {
         </div>
       ) : (
         <>
-          {data.cards.length > 0 && (
-            <section className="market-section">
-              <h2 className="market-h">Your cards</h2>
-              <div className="card-rail">
-                {data.cards.map((c) => (
-                  <Link key={c.shop_id} to={`/s/${c.shop_id}`} className="stamp-mini">
-                    <span className="stamp-mini-dots">
-                      {Array.from({ length: c.goal }, (_, i) => (
-                        <span key={i} className={i < c.stamps ? 'on' : ''} />
-                      ))}
-                    </span>
-                    <strong>{c.name}</strong>
-                    <span className="dim">{c.available > 0 ? 'A reward is ready' : `${c.stamps} of ${c.goal}`}</span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
           {spot && !f.q && !f.category && (
             <Link to={`/s/${spot.id}`} className="spotlight">
               {spot.cover && <img src={spot.cover} alt="" />}
@@ -475,7 +457,7 @@ function ShopsList() {
             </span>
             <span>
               <strong>{data.has_shop ? 'Your shop' : 'Run a shop around here?'}</strong>
-              <span className="dim">{data.has_shop ? 'Offers, codes and how this week went' : 'A free page, offers and a stamp card. No commission, ever.'}</span>
+              <span className="dim">{data.has_shop ? 'Offers, codes and how this week went' : 'A free page and offers for neighbours. No commission, ever.'}</span>
             </span>
             <Icon name="chevronRight" size={18} className="dim" />
           </Link>
@@ -538,7 +520,7 @@ function SelectedCard({ kind, item, onClose }) {
       <button className="icon-btn xs map-preview-close" onClick={onClose} aria-label="Close">
         <Icon name="close" size={16} />
       </button>
-      {kind === 'things' ? <ThingRow post={item} /> : <HomeRow post={item} />}
+      {kind === 'shops' ? <ShopRow shop={item} /> : <HomeRow post={item} />}
     </div>
   );
 }
@@ -546,8 +528,8 @@ function SelectedCard({ kind, item, onClose }) {
 function MarketMap({ kind, setKind, onList }) {
   const { center, showToast } = useApp();
   const [homeFilters] = useHomeFilters();
-  const [thingFilters] = useThingFilters();
-  const [radius, setRadius] = useState(kind === 'things' ? 6 : 3);
+  const [shopFilters] = useShopFilters();
+  const [radius, setRadius] = useState(kind === 'shops' ? 6 : 3);
   const [items, setItems] = useState(null);
   const [selected, setSelected] = useState(null);
   const el = useRef(null);
@@ -588,22 +570,29 @@ function MarketMap({ kind, setKind, onList }) {
     const ctl = new AbortController();
     setItems(null);
     setSelected(null);
-    const path =
-      kind === 'homes'
-        ? `/market/map?kind=rental&${homeQuery({ ...homeFilters, km: radius })}`
-        : `/market/map?kind=item&km=${radius}${thingFilters.category ? `&category=${encodeURIComponent(thingFilters.category)}` : ''}`;
+    // The map shows the same shops the list does: same filters, same word.
+    const shopQuery = () => {
+      const q = new URLSearchParams({ km: radius });
+      if (shopFilters.category) q.set('category', shopFilters.category);
+      if (shopFilters.open) q.set('open', '1');
+      if (shopFilters.offer) q.set('offer', '1');
+      if (shopFilters.q) q.set('q', shopFilters.q);
+      return q.toString();
+    };
+    const path = kind === 'homes' ? `/market/map?kind=rental&${homeQuery({ ...homeFilters, km: radius })}` : `/shops?${shopQuery()}`;
     api(withCenter(path, center), { signal: ctl.signal })
-      .then(setItems)
+      .then((d) => setItems(kind === 'shops' ? d.shops : d))
       .catch((err) => err.name !== 'AbortError' && showToast(err.message, 'error'));
     return () => ctl.abort();
-  }, [kind, radius, center, homeFilters, thingFilters, showToast]);
+  }, [kind, radius, center, homeFilters, shopFilters, showToast]);
 
   useEffect(() => {
     const { pins, markers } = m.current;
     pins.clearLayers();
     markers.clear();
     for (const it of items || []) {
-      const marker = L.marker([it.lat, it.lng], { icon: pricePin(pinLabel(it), it.status === 'held' ? 'held' : ''), riseOnHover: true })
+      const icon = kind === 'shops' ? pinIcon('shop', `k-business${it.offer ? ' has-offer' : ''}`) : pricePin(pinLabel(it), it.status === 'held' ? 'held' : '');
+      const marker = L.marker([it.lat, it.lng], { icon, riseOnHover: true })
         .on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           setSelected(it);
@@ -617,14 +606,14 @@ function MarketMap({ kind, setKind, onList }) {
   useEffect(() => {
     for (const [id, marker] of m.current.markers || []) {
       const on = selected?.id === id;
-      marker.getElement()?.querySelector('.price-pin')?.classList.toggle('on', on);
+      marker.getElement()?.querySelector('.price-pin, .map-pin')?.classList.toggle('on', on);
       marker.setZIndexOffset(on ? 1000 : 0);
     }
   }, [selected, items]);
 
-  const what = kind === 'homes' ? homeSummary(homeFilters) : thingFilters.category || 'Things for sale';
+  const what = kind === 'homes' ? homeSummary(homeFilters) : shopFilters.category || (shopFilters.open ? 'Shops open now' : 'Shops');
   const count = items?.length ?? 0;
-  const noun = kind === 'homes' ? 'home' : 'thing';
+  const noun = kind === 'homes' ? 'home' : 'shop';
 
   return (
     <div className="page map-page">

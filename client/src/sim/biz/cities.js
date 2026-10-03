@@ -1,0 +1,163 @@
+// The cities the business model runs on, and what makes each one different:
+// its neighbourhoods and what kind of place each is, how people there shop,
+// local names for things, and festivals and weather by month.
+//
+// Ahmedabad's neighbourhoods are the app's own; Bengaluru's and Chennai's
+// centre points are approximate. Every number is editable in the simulator.
+import { CITY as AMD_CENTRE, PLACES as AMD_PLACES } from '../../../../server/places.js';
+
+const AMD_TYPES = {
+  navrangpura: 'student', naranpura: 'middle', ellisbridge: 'commercial', usmanpura: 'middle', 'gulbai-tekra': 'middle', ambawadi: 'commercial',
+  memnagar: 'middle', paldi: 'middle', vadaj: 'working', vastrapur: 'upscale', 'old-city': 'market', jodhpur: 'upscale', satellite: 'upscale',
+  shahibaug: 'middle', kalupur: 'market', vasna: 'middle', ranip: 'middle', bodakdev: 'upscale', sabarmati: 'working', kankaria: 'commercial',
+  'prahlad-nagar': 'it', maninagar: 'middle', thaltej: 'upscale', bapunagar: 'working', gota: 'suburb', motera: 'suburb', 'science-city': 'suburb',
+  chandkheda: 'suburb', bopal: 'suburb', naroda: 'working', vastral: 'working', nikol: 'working',
+};
+
+const place = (name, lat, lng, type) => ({ id: name.toLowerCase().replace(/[^a-z]+/g, '-'), name, lat, lng, type });
+
+// Month by month: what's on, and how it moves footfall and particular kinds
+// of shop. Months not listed are ordinary.
+export const CITIES = {
+  ahmedabad: {
+    key: 'ahmedabad',
+    name: 'Ahmedabad',
+    centre: { lat: AMD_CENTRE.lat, lng: AMD_CENTRE.lng },
+    language: 'Gujarati',
+    about: 'Value-conscious: a good deal travels fast. Tea stalls (kitlis) and farsan on every corner, a big textile and garba-wear trade, and mostly vegetarian food. Navratri and Diwali move clothing, tailors and sweets.',
+    profile: { adoption: 1.0, cost: 1.0, deals: 1.25, delivery: 0.25, traffic: 1.0, loyalty: 1.0 },
+    mult: { tea: 1.5, coffee: 0.4, sweets: 1.8, flowers: 0.4, saree: 1.3, studio: 1.1, mess: 0.9, bakery: 0.8, street: 1.3, restaurant: 0.9 },
+    labels: { tea: 'Tea stall (kitli)', coffee: 'Nashta house', sweets: 'Farsan and sweets', mess: 'Thali and tiffin service', dairy: 'Milk parlour', saree: 'Sarees and chaniya choli', street: 'Street food (dabeli, pani puri)' },
+    names: ['Patel', 'Shree Krishna', 'Jay Ambe', 'Shivam', 'Rajubhai', 'Navkar', 'Mahalaxmi', 'Ramdev', 'Jalaram', 'Swaminarayan', 'Gopal', 'Sahjanand', 'Bhagwati', 'Om Sai', 'Vishal', 'Kanha'],
+    seasons: {
+      1: { label: 'Uttarayan (kites)', footfall: 1.05, mult: { street: 1.3, sweets: 1.4, stationery: 1.3 } },
+      3: { label: 'Holi', footfall: 1.0, mult: { sweets: 1.3, clothing: 1.1 } },
+      5: { label: 'Wedding season', footfall: 1.0, mult: { jewellery: 1.6, saree: 1.4, tailor: 1.3, beauty: 1.4 } },
+      9: { label: 'Ganesh festival', footfall: 1.0, mult: { sweets: 1.3, flowers: 1.5 } },
+      10: { label: 'Navratri', footfall: 1.15, mult: { clothing: 1.8, saree: 1.6, tailor: 2.0, studio: 2.5, beauty: 1.6, sweets: 1.3, street: 1.3 } },
+      11: { label: 'Diwali', footfall: 1.15, mult: { sweets: 2.2, clothing: 1.6, jewellery: 1.8, footwear: 1.4, saree: 1.5 } },
+    },
+    weather: { 4: { label: 'Heat', footfall: 0.88 }, 5: { label: 'Heat wave', footfall: 0.82 }, 6: { label: 'Heat', footfall: 0.88 }, 7: { label: 'Monsoon', footfall: 0.9 }, 8: { label: 'Monsoon', footfall: 0.9 } },
+    places: AMD_PLACES.map((p) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, type: AMD_TYPES[p.id] || 'middle' })),
+  },
+
+  bengaluru: {
+    key: 'bengaluru',
+    name: 'Bengaluru',
+    centre: { lat: 12.9716, lng: 77.5946 },
+    language: 'Kannada',
+    about: 'Young, app-first and busy. Darshinis serve filter coffee and tiffin standing up, Iyengar bakeries and cafés are everywhere, gyms crowd the IT corridors, and delivery apps already own food. Traffic keeps people close to home.',
+    profile: { adoption: 1.35, cost: 1.35, deals: 0.95, delivery: 0.5, traffic: 0.7, loyalty: 0.9 },
+    mult: { coffee: 2.4, bakery: 1.6, cafe: 1.9, gym: 1.6, studio: 1.4, mess: 1.3, tea: 0.8, sweets: 0.8, flowers: 1.5, pets: 1.5, laundry: 1.3, restaurant: 1.2, saree: 0.8 },
+    labels: { coffee: 'Darshini (coffee and tiffin)', tea: 'Tea stall', mess: 'Mess and PG kitchen', bakery: 'Bakery (Iyengar)', dairy: 'Milk booth', sweets: 'Sweets and condiments', flowers: 'Flowers and garlands' },
+    names: ['Sri Raghavendra', 'Namma', 'Sri Lakshmi', 'Ganesh', 'Sri Krishna', 'Vasavi', 'Kaveri', 'Sri Sai', 'Chamundi', 'Brindavan', 'Udupi', 'Sri Venkateshwara', 'Anand', 'Mysore', 'Kamat', 'New'],
+    seasons: {
+      1: { label: 'Sankranti', footfall: 1.0, mult: { sweets: 1.3, flowers: 1.3, veg: 1.2 } },
+      3: { label: 'Ugadi', footfall: 1.05, mult: { sweets: 1.4, clothing: 1.3, flowers: 1.4 } },
+      8: { label: 'Varamahalakshmi', footfall: 1.0, mult: { flowers: 1.8, saree: 1.4, jewellery: 1.4 } },
+      9: { label: 'Ganesh Chaturthi', footfall: 1.05, mult: { flowers: 1.8, sweets: 1.3 } },
+      10: { label: 'Dasara', footfall: 1.1, mult: { clothing: 1.4, flowers: 1.5, sweets: 1.3, saree: 1.3 } },
+      11: { label: 'Deepavali', footfall: 1.1, mult: { sweets: 1.8, clothing: 1.5, jewellery: 1.5, footwear: 1.3 } },
+      12: { label: 'Christmas and New Year', footfall: 1.1, mult: { bakery: 1.6, cafe: 1.4, restaurant: 1.3 } },
+    },
+    weather: { 6: { label: 'Rains', footfall: 0.94 }, 7: { label: 'Rains', footfall: 0.93 }, 8: { label: 'Rains', footfall: 0.93 }, 9: { label: 'Heavy rains', footfall: 0.9 }, 10: { label: 'Rains', footfall: 0.94 } },
+    places: [
+      place('Koramangala', 12.9352, 77.6245, 'it'),
+      place('Indiranagar', 12.9784, 77.6408, 'upscale'),
+      place('HSR Layout', 12.9116, 77.6474, 'it'),
+      place('Whitefield', 12.9698, 77.75, 'it'),
+      place('Electronic City', 12.8452, 77.6602, 'it'),
+      place('Jayanagar', 12.925, 77.5938, 'middle'),
+      place('Basavanagudi', 12.9406, 77.5738, 'middle'),
+      place('Malleshwaram', 13.0031, 77.5643, 'middle'),
+      place('Rajajinagar', 12.991, 77.555, 'middle'),
+      place('BTM Layout', 12.9166, 77.6101, 'student'),
+      place('JP Nagar', 12.9063, 77.5857, 'middle'),
+      place('Banashankari', 12.9255, 77.5468, 'middle'),
+      place('Marathahalli', 12.9591, 77.6974, 'it'),
+      place('Bellandur', 12.9304, 77.6784, 'it'),
+      place('Sarjapur Road', 12.91, 77.686, 'it'),
+      place('Hebbal', 13.0358, 77.597, 'suburb'),
+      place('Yelahanka', 13.1007, 77.5963, 'suburb'),
+      place('RT Nagar', 13.0213, 77.5946, 'middle'),
+      place('Frazer Town', 12.9967, 77.6141, 'commercial'),
+      place('Shivajinagar', 12.9857, 77.605, 'market'),
+      place('MG Road', 12.9756, 77.6066, 'commercial'),
+      place('Ulsoor', 12.9817, 77.6286, 'commercial'),
+      place('Domlur', 12.961, 77.6387, 'it'),
+      place('Yeshwanthpur', 13.028, 77.5409, 'working'),
+      place('Vijayanagar', 12.9719, 77.5315, 'middle'),
+      place('Chickpet', 12.9698, 77.5776, 'market'),
+      place('Bannerghatta Road', 12.888, 77.597, 'middle'),
+      place('Hennur', 13.0358, 77.6403, 'suburb'),
+      place('KR Puram', 13.0076, 77.695, 'working'),
+      place('Banaswadi', 13.0141, 77.6518, 'middle'),
+      place('Sadashivanagar', 13.0068, 77.5813, 'upscale'),
+    ],
+  },
+
+  chennai: {
+    key: 'chennai',
+    name: 'Chennai',
+    centre: { lat: 13.0627, lng: 80.2407 },
+    language: 'Tamil',
+    about: 'Loyal to the shops people already know. Tiffin centres, filter coffee and meals messes; T Nagar and George Town for silk sarees and gold. Pongal, Deepavali and the December music season set the calendar; summer heat and the north-east monsoon keep people in.',
+    profile: { adoption: 1.1, cost: 1.1, deals: 1.0, delivery: 0.35, traffic: 0.85, loyalty: 1.25 },
+    mult: { coffee: 2.2, mess: 1.6, saree: 2.0, jewellery: 1.8, flowers: 2.2, tea: 1.1, cafe: 0.9, tailor: 1.1, tuition: 1.3, sweets: 1.0, bakery: 0.9 },
+    labels: { coffee: 'Tiffin centre and filter coffee', tea: 'Tea kadai', mess: 'Mess (meals)', dairy: 'Milk booth', saree: 'Silk sarees', sweets: 'Sweets and savouries', flowers: 'Flowers (malli, garlands)' },
+    names: ['Sri Murugan', 'Annai', 'Sri Lakshmi', 'Saravana', 'Ganapathy', 'Anjappar', 'Kumaran', 'Sri Balaji', 'Meenakshi', 'Vasanta', 'Sri Krishna', 'Thangam', 'Nalla', 'Sri Venkatesa', 'Arul', 'Velan'],
+    seasons: {
+      1: { label: 'Pongal and the music season', footfall: 1.1, mult: { clothing: 1.6, saree: 1.8, sweets: 1.5, flowers: 1.6, veg: 1.4, coffee: 1.3, studio: 1.4 } },
+      4: { label: 'Tamil New Year, Akshaya Tritiya', footfall: 1.0, mult: { saree: 1.4, jewellery: 2.2, sweets: 1.2 } },
+      8: { label: 'Aadi sales', footfall: 1.05, mult: { saree: 1.6, clothing: 1.4, jewellery: 1.3 } },
+      10: { label: 'Navaratri (golu)', footfall: 1.05, mult: { flowers: 1.5, sweets: 1.3, saree: 1.3 } },
+      11: { label: 'Deepavali', footfall: 1.1, mult: { sweets: 1.8, clothing: 1.7, saree: 1.8, jewellery: 1.6, footwear: 1.5 } },
+      12: { label: 'Margazhi music season', footfall: 1.05, mult: { coffee: 1.3, studio: 1.5, flowers: 1.3 } },
+    },
+    weather: {
+      4: { label: 'Heat', footfall: 0.87 },
+      5: { label: 'Peak heat', footfall: 0.82 },
+      6: { label: 'Heat', footfall: 0.88 },
+      10: { label: 'North-east monsoon', footfall: 0.88 },
+      11: { label: 'Heavy rain, flooding', footfall: 0.78 },
+      12: { label: 'North-east monsoon', footfall: 0.88 },
+    },
+    places: [
+      place('T Nagar', 13.0418, 80.2341, 'market'),
+      place('Mylapore', 13.0339, 80.2619, 'middle'),
+      place('Adyar', 13.0012, 80.2565, 'upscale'),
+      place('Besant Nagar', 12.9986, 80.2669, 'upscale'),
+      place('Velachery', 12.9815, 80.218, 'middle'),
+      place('Anna Nagar', 13.085, 80.2101, 'upscale'),
+      place('Nungambakkam', 13.0569, 80.2425, 'commercial'),
+      place('Egmore', 13.0732, 80.2609, 'commercial'),
+      place('George Town', 13.095, 80.288, 'market'),
+      place('Royapettah', 13.054, 80.264, 'commercial'),
+      place('Triplicane', 13.058, 80.277, 'student'),
+      place('Kodambakkam', 13.0521, 80.2255, 'middle'),
+      place('Vadapalani', 13.05, 80.2121, 'commercial'),
+      place('Ashok Nagar', 13.035, 80.212, 'middle'),
+      place('KK Nagar', 13.039, 80.199, 'middle'),
+      place('Guindy', 13.0067, 80.2206, 'it'),
+      place('Saidapet', 13.0213, 80.2231, 'working'),
+      place('Tambaram', 12.9249, 80.1, 'suburb'),
+      place('Chromepet', 12.9516, 80.1462, 'middle'),
+      place('Pallavaram', 12.9675, 80.1491, 'working'),
+      place('Thoraipakkam', 12.9416, 80.2363, 'it'),
+      place('Sholinganallur', 12.901, 80.2279, 'it'),
+      place('Perungudi', 12.9654, 80.2461, 'it'),
+      place('Porur', 13.0382, 80.1565, 'suburb'),
+      place('Ambattur', 13.1143, 80.1548, 'working'),
+      place('Perambur', 13.121, 80.233, 'working'),
+      place('Kilpauk', 13.0827, 80.242, 'middle'),
+      place('Mogappair', 13.0837, 80.175, 'middle'),
+      place('Thiruvanmiyur', 12.983, 80.2594, 'upscale'),
+      place('Washermanpet', 13.1148, 80.2872, 'market'),
+      place('Purasawalkam', 13.0886, 80.255, 'commercial'),
+    ],
+  },
+};
+
+export const CITY_KEYS = Object.keys(CITIES);
+
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

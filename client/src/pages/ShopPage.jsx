@@ -1,5 +1,5 @@
-// A shop's page: open or not, what's on this week, the stamp card, the menu,
-// and meets held there. Recommendations take the place of star ratings.
+// A shop's page: open or not, what's on this week, the menu, and meets held
+// there. Recommendations take the place of star ratings.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, withCenter } from '../api.js';
@@ -10,7 +10,7 @@ import { Faces } from '../components/Avatar.jsx';
 import { Icon } from '../components/icons.jsx';
 import { MeetupRow } from '../components/Meetup.jsx';
 import OfferCard from '../components/Offer.jsx';
-import { Empty, Sheet, Spinner, TopBar } from '../components/ui.jsx';
+import { Empty, Spinner, TopBar } from '../components/ui.jsx';
 
 const DAY_NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 export const time12 = (hhmm) => {
@@ -20,69 +20,6 @@ export const time12 = (hhmm) => {
 };
 export const hoursLine = (hours) =>
   hours.open ? `${time12(hours.open)} – ${time12(hours.close)}${hours.closed?.length ? ` · closed ${hours.closed.map((d) => DAY_NAMES[d]).join(', ')}` : ''}` : 'Hours not set';
-
-// The stamp card: one dot per visit, stamped with the code at the counter.
-function StampCard({ shop, card, onCard }) {
-  const { showToast } = useApp();
-  const [mode, setMode] = useState(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const next = await api(`/shops/${shop.id}/${mode}`, { method: 'POST', body: { code } });
-      haptic(20);
-      onCard(next);
-      showToast(mode === 'reward' ? 'Enjoy it. On the house.' : next.available > card.available ? 'That’s a full card. Your reward is ready!' : 'Stamped.');
-      setMode(null);
-      setCode('');
-    } catch (err) {
-      showToast(err.code === 'key_needed' ? 'Stamp cards need a key from a neighbour.' : err.message, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const toGo = card.goal - card.stamps;
-  return (
-    <section className="stamp-card">
-      <div className="stamp-card-head">
-        <div>
-          <h2>{shop.name.split(/[’']/)[0]}’s card</h2>
-          <span className="dim">{card.available > 0 ? `${plural(card.available, 'reward')} ready: ${card.reward.toLowerCase()}` : `${toGo} more to ${card.reward.toLowerCase()}`}</span>
-        </div>
-        <Icon name="stamp" size={26} />
-      </div>
-      <div className="stamp-dots">
-        {Array.from({ length: card.goal }, (_, i) => (
-          <span key={i} className={i < card.stamps ? 'on' : i === card.goal - 1 ? 'last' : ''}>
-            {i < card.stamps ? <Icon name="check" size={14} strokeWidth={2.6} /> : i === card.goal - 1 ? <Icon name="gift" size={14} /> : null}
-          </span>
-        ))}
-      </div>
-      <div className="stamp-acts">
-        {card.available > 0 && (
-          <button type="button" className="btn sm primary" onClick={() => setMode('reward')}>
-            <Icon name="gift" size={16} /> Use my reward
-          </button>
-        )}
-        <button type="button" className={`btn sm ${card.available > 0 ? 'soft' : 'primary'}`} onClick={() => setMode('stamp')} disabled={card.stamped_today}>
-          {card.stamped_today ? 'Stamped today' : 'Stamp today’s visit'}
-        </button>
-      </div>
-      <p className="dim stamp-how">Ask at the counter for today’s code. One stamp a day.</p>
-      <Sheet open={!!mode} onClose={() => setMode(null)} title={mode === 'reward' ? 'Use your reward' : 'Stamp your visit'}>
-        <form className="code-entry" onSubmit={submit}>
-          <p className="dim">{mode === 'reward' ? 'Show this screen at the counter and type in the code they give you.' : 'Type in the 4-digit code shown at the counter today.'}</p>
-          <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder="0000" aria-label="Counter code" autoFocus />
-          <button className="btn primary block lg" disabled={code.length !== 4 || busy}>
-            {busy ? <Spinner small /> : mode === 'reward' ? 'Claim it' : 'Stamp it'}
-          </button>
-        </form>
-      </Sheet>
-    </section>
-  );
-}
 
 export default function ShopPage() {
   const { id } = useParams();
@@ -220,8 +157,6 @@ export default function ShopPage() {
           </div>
         </section>
       )}
-
-      {shop.card && !shop.is_owner && <StampCard shop={shop} card={shop.card} onCard={(card) => setShop((s) => ({ ...s, card }))} />}
 
       {shop.items.length > 0 && (
         <section className="shop-section">

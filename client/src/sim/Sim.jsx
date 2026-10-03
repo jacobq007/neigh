@@ -18,7 +18,7 @@ function useWide(query) {
 
 const first = (name) => name.split(' ')[0];
 
-export default function Sim() {
+export default function Sim({ modeSwitch }) {
   const [config, setConfig] = useState(null);
   const [fatal, setFatal] = useState(null);
   const people = useRef([]);
@@ -231,12 +231,14 @@ export default function Sim() {
   const changeRules = (patch) =>
     run('The rules changed', async () => {
       const out = await sim('/rules', { method: 'POST', body: { patch } });
-      setConfig((c) => ({ ...c, rules: out.rules, places: out.places }));
+      setConfig((c) => ({ ...c, rules: out.rules, places: out.places, rings: out.rules.rings }));
       const what = patch.model
         ? out.rules.model === 'new'
           ? 'Switched to the new rules: the feed follows where people are, and a neigh needs enough residents to pass it on before it arrives.'
           : 'Switched to today’s rules: the feed always starts from home, and one pass carries a neigh to the passer’s neighbourhood.'
-        : 'Arrivals were worked out again with the new number, and the feed was reloaded.';
+        : patch.rings
+          ? `The feed now widens through ${out.rules.rings.join(', ')} km. Everyone's feed was reloaded.`
+          : 'Arrivals were worked out again with the new number, and the feed was reloaded.';
       setExplain({ title: 'The rules changed', steps: [{ state: 'info', title: patch.model ? 'A different set of rules' : 'A dial moved', text: what }] });
       setLegs(null);
       await refreshMine();
@@ -248,7 +250,7 @@ export default function Sim() {
   const resetRules = () =>
     run('The rules changed', async () => {
       const out = await sim('/rules', { method: 'POST', body: { reset: true } });
-      setConfig((c) => ({ ...c, rules: out.rules, places: out.places }));
+      setConfig((c) => ({ ...c, rules: out.rules, places: out.places, rings: out.rules.rings }));
       await refreshMine();
       await refreshNeigh();
       syncPhone();
@@ -412,6 +414,7 @@ export default function Sim() {
       <header className="sim-top">
         <span className="wordmark">neigh</span>
         <span className="sim-title">simulator</span>
+        {modeSwitch}
         <Segmented
           className="sim-model"
           value={config.rules.model}

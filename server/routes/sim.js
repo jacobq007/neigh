@@ -53,9 +53,11 @@ const clockInfo = () => ({ now: now(), offset_min: Math.round(getOffset() / 60e3
 
 function placesInfo() {
   const counts = Object.fromEntries(db.prepare('SELECT place_id, COUNT(*) AS n FROM users WHERE suspended_at IS NULL GROUP BY place_id').all().map((x) => [x.place_id, x.n]));
+  const fixed = rules().place_circle_km;
   return PLACES.map((p) => {
     const t = thresholdFor(p.id);
-    return { id: p.id, name: p.name, lat: p.lat, lng: p.lng, radius_km: Math.round((SPACING[p.id] / 2) * 100) / 100, residents: counts[p.id] || 0, needed: t.needed };
+    const radius = fixed > 0 ? fixed : SPACING[p.id] / 2;
+    return { id: p.id, name: p.name, lat: p.lat, lng: p.lng, radius_km: Math.round(radius * 100) / 100, residents: counts[p.id] || 0, needed: t.needed };
   });
 }
 

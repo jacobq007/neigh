@@ -78,8 +78,8 @@ function Shell() {
   const { pathname } = useLocation();
   const { me } = useApp();
   const bare = BARE.some((p) => pathname.startsWith(p));
-  // The Market has its own button ("List your home", "Sell something").
-  const main = me.access !== 'lister' && ['/', '/meet', `/u/${me.username}`].includes(pathname);
+  // The Market and Meet have their own buttons ("List your home", "Host a meet").
+  const main = me.access !== 'lister' && ['/', `/u/${me.username}`].includes(pathname);
   return (
     <div className={`app${bare ? '' : ' with-tabs'}`}>
       <div className="page-wrap" key={pathname}>
