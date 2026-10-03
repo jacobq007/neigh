@@ -319,16 +319,6 @@ export default function ShopSetup() {
               <h3>Languages you speak</h3>
               <Pick options={options.languages} value={f.languages} onChange={set('languages')} multi />
             </div>
-            <Switch checked={f.stamps} onChange={set('stamps')} label="A stamp card" hint="Regulars stamp each visit with a code at your counter. The last one is on you." />
-            {f.stamps && (
-              <div className="form-group">
-                <h3>Stamps for a reward</h3>
-                <Pick options={[6, 8, 10, 12]} value={f.stamp_goal} onChange={set('stamp_goal')} required />
-                <Field label="The reward">
-                  <input value={f.stamp_reward} onChange={set('stamp_reward')} maxLength={60} placeholder="e.g. A cutting chai and bun maska on us" />
-                </Field>
-              </div>
-            )}
           </>
         )}
 

@@ -29,7 +29,7 @@ Twitter had tweets. neigh has its own vocabulary, all in [client/src/lib/words.j
 | **Nod** | Like | A quiet “I hear you”. The icon nods. |
 | **Chime in** | Reply | |
 | **Pass on** | Share | Carries the neigh into *your* neighbourhood's feed, credited to you. Every neigh shows how far it has **travelled**. |
-| **Key** | Invite | Sign-up is by key only; each member holds 5 (`INVITE_LIMIT`). |
+| **Key** | Invite | Sign-up is by key only; each member holds 5 (`INVITE_LIMIT`). The opening page is a street of homes (day in light mode, night in dark); the key is checked as it's typed, and one that fits opens every home. |
 
 ## What's in it
 
@@ -43,7 +43,7 @@ Twitter had tweets. neigh has its own vocabulary, all in [client/src/lib/words.j
 | **Market** | Its own tab, opening on Shops, then Homes and Things. Homes and things can also be seen on a map. |
 | **Market: homes** | Rentals as a spec sheet (deposit, water, power backup, parking…), a fair-rent range from recent listings nearby, and alerts for new matches. Owners offer visit times; the exact address is shared only once a visit is accepted. Anyone with more than 3 homes up is shown as an agent, neighbours can vouch for an owner, and listings come down after 3 weeks unless confirmed. Owners can list with just a phone number (no key), which gives them the Market only. |
 | **Market: things** | Second-hand, free and swap. Photos first, condition and flaws up front, a 24-hour hold with no payment in the app, and a suggested public spot halfway for the handover. |
-| **Shops** | A free page for every local business: hours, menu, recommendations instead of star ratings, offers and drops claimed with a code at the counter, and a stamp card stamped with a daily counter code. No commission. An optional Shop Plus plan (currently a free 30-day trial; payments aren't wired up) adds unlimited offers, a daily Spotlight and detailed insights. |
+| **Shops** | A free page for every local business: hours, menu, recommendations instead of star ratings, and offers and drops claimed with a code at the counter. No commission. An optional Shop Plus plan (currently a free 30-day trial; payments aren't wired up) adds unlimited offers, a daily Spotlight and detailed insights. |
 | **Its own look** | A custom icon set with small motions (the nod nods, the pass-on arc draws itself, tab icons animate), rolling counters, iOS-style controls, light and dark. No emoji in the interface. |
 | **Privacy** | Picking a neighbourhood places you at a fuzzed spot within it, never your address. Exact pins only when you drop one (a venue or a flat). |
 
@@ -51,13 +51,13 @@ Seeded contacts are marked as samples, so their WhatsApp and Call buttons explai
 
 ## The simulator
 
-A development-only page for testing how location, pass on and moderation behave across a whole city, before real people do. Start the app with `npm run dev` and open **http://localhost:5173/sim.html** in a wide browser window (there is also a Simulator button under the phone frame).
+A development-only page with two modes, switched at the top left. **People and rules** tests how location, pass on and moderation behave across a whole city, before real people do. **Businesses** models every local business in a city under neigh's plan for them. Start the app with `npm run dev` and open **http://localhost:5173/sim.html** in a wide browser window (there is also a Simulator button under the phone frame).
 
 - **The city:** the real map of Ahmedabad with a crowd of simulated people (1,000 by default; change the number in the City tab), denser in the middle. Every neighbourhood has a circle for its range; the selected person has their home zone and the rings their feed reaches.
 - **Move people:** drag the selected person anywhere and let go, or switch to Trip and click the map to send them there on foot, by scooter or by car. Click any dot to pick up a second person and drag them too.
 - **See why:** each move lists the steps the app took (the reading, the distances, the margin test, the wait, the switch) and what changed in their feed. The real app runs beside the map, signed in as that person, and reloads when something changes what they see.
 - **A neigh:** pick one to see where it stands in each neighbourhood, then have residents pass it on, say "not for here", or report it, and let a jury vote.
-- **The rules:** one switch between today's rules and the new ones, and a dial for every number (home zone, switch margin, wait, passes needed, reports to hide, days between home moves…). Changes apply at once, in the simulator and in the app.
+- **The rules:** one switch between today's rules and the new ones, and a dial for every number (home zone, switch margin, wait, passes needed, reports to hide, days between home moves, the size of each neighbourhood's circle…). The five feed rings can be typed in at the top of the Rules tab. Changes apply at once, in the simulator and in the app.
 - **Time:** the clock can jump ahead to test waits, and "Let the city run" has people travel, post and pass on by themselves.
 
 Simulated people live in the same database as the sample data and are removed from the City tab. From the browser console, `__sim.move(lat, lng)`, `__sim.trip(lat, lng)` and `__sim.pick(id)` do the same things as the mouse.
@@ -75,6 +75,19 @@ Simulated people live in the same database as the sample data and are removed fr
 Reports, the local jury, strikes and mutes work under both. The numbers are the defaults; all of them are dials in `server/rules.js`. The logic is in `server/zone.js` (where someone is), `server/passon.js`, `server/posting.js`, `server/moves.js` and `server/moderation.js`, and the simulator calls exactly those functions.
 
 Outside development the app stays on today's rules until `RULES_MODEL=new` is set.
+
+### Businesses
+
+A model of a whole city's local businesses and what neigh would earn from them. It runs in the browser, needs no server, and gives the same result every time for the same settings.
+
+- **The cities:** Ahmedabad, Bengaluru and Chennai, each with its own neighbourhoods, kind of area (old market, IT corridor, student area, upscale, working class…), mix of shops, local names, festival calendar and weather. Bengaluru adopts apps faster and orders in more; Chennai is more loyal to its regular shops; Ahmedabad hunts for a deal.
+- **The businesses:** 32 kinds, from tea stalls, messes and kiranas to gyms, salons, tailors, clinics and saree shops, at realistic numbers per 10,000 residents. Many have no GSTIN; they can still join and pay, most often per visit.
+- **The plan it tests:** a free page and free offers within 1.2 km; Boost for ₹29, ₹59 or ₹149 a day to reach further; pay per visit at ₹10 with a weekly cap; Shop Plus for ₹299 a month with ₹100 of credit. One post in 8 can be promoted, a person sees the same shop at most twice, and a boost stops if more than 10% hide it. Stamp cards are left out.
+- **Time:** run a week, a month or six months. Owners try a plan, keep it if it pays and stop if it doesn't. Every number is per week, with what the shops got back for each rupee.
+- **Look closer:** click a neighbourhood for its shops, or a dot for one shop, its reach and its weekly history, and try any plan on it.
+- **Settings:** every number is editable, including the neighbourhood circle and the free, near, far and city reach, the prices, feed limits, how people and owners behave, each city's profile, and the tables of kinds of business and kinds of area. Settings are kept in the browser.
+
+All the numbers are starting guesses to test against, not research. Bengaluru and Chennai neighbourhood positions are approximate. The model is in `client/src/sim/biz/`.
 
 ## Project layout
 

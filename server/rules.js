@@ -8,11 +8,13 @@
 // the app is running. Each dial carries the range the simulator offers.
 import { db } from './db.js';
 import { setOffset } from './clock.js';
+import { RINGS } from './places.js';
 
 export const DEV = process.argv.includes('--dev');
 
 export const DIALS = [
   { key: 'home_zone_km', group: 'Places', label: 'Home zone', unit: 'km', min: 0.4, max: 3, step: 0.1, def: 1.2, help: 'Within this distance of your home point, you are at home.' },
+  { key: 'place_circle_km', group: 'Places', label: 'Neighbourhood circle', unit: 'km', min: 0, max: 3, step: 0.1, def: 0, help: 'How wide the simulator draws each neighbourhood. 0 draws each one halfway to its nearest neighbour.' },
   { key: 'city_km', group: 'Places', label: 'City zone', unit: 'km', min: 8, max: 60, step: 1, def: 20, help: 'Beyond this distance from the city centre you are outside the city: read and reply only.' },
 
   { key: 'switch_margin_m', group: 'Travelling', label: 'Switch margin', unit: 'm', min: 0, max: 1000, step: 50, def: 300, help: 'A new neighbourhood must be this much closer than the current one before the feed switches.' },
@@ -56,6 +58,18 @@ const getSetting = (key, fallback) => {
 };
 export const setSetting = (key, value) => write.run(key, JSON.stringify(value));
 
+// The feed widens through these rings (km). They can be changed in the
+// simulator; the shared RINGS array is updated in place so every query sees
+// the new values.
+export const DEFAULT_RINGS = [...RINGS];
+function validRings(v) {
+  if (!Array.isArray(v) || v.length !== DEFAULT_RINGS.length) return null;
+  const out = v.map((x) => Math.round(Number(x) * 10) / 10);
+  if (out.some((x) => !Number.isFinite(x) || x <= 0 || x > 60)) return null;
+  if (out.some((x, i) => i > 0 && x <= out[i - 1])) return null;
+  return out;
+}
+
 // The new rules are on by default only in development. A deployed app stays
 // on today's behaviour until it is switched on purpose (RULES_MODEL=new).
 const DEFAULT_MODEL = process.env.RULES_MODEL === 'new' || process.env.RULES_MODEL === 'old' ? process.env.RULES_MODEL : DEV ? 'new' : 'old';
@@ -71,6 +85,8 @@ export function rules() {
   }
   // The most can never be below the fewest.
   out.pass_max = Math.max(out.pass_max, out.pass_min);
+  out.rings = validRings(stored.rings) || DEFAULT_RINGS;
+  RINGS.splice(0, RINGS.length, ...out.rings);
   cache = out;
   return out;
 }
@@ -82,6 +98,11 @@ export function setRules(patch) {
     if (patch[d.key] === undefined) continue;
     const v = Number(patch[d.key]);
     if (Number.isFinite(v)) next[d.key] = Math.min(d.max, Math.max(d.min, v));
+  }
+  if (patch.rings !== undefined) {
+    const rings = validRings(patch.rings);
+    if (!rings) throw Object.assign(new Error('Rings must be five distances in km, each bigger than the last, up to 60.'), { status: 400 });
+    next.rings = rings;
   }
   setSetting('rules', next);
   cache = null;
@@ -95,6 +116,9 @@ export function resetRules() {
 }
 
 export const isNew = () => rules().model === 'new';
+
+// Apply stored rings as soon as the server starts.
+rules();
 
 // The simulator's clock survives a server restart (development only).
 if (DEV) setOffset(getSetting('clock_offset', 0));
