@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, withCenter } from '../api.js';
 import { useApp } from '../app-context.jsx';
+import { GROUPS } from '../lib/features.js';
 import { fullStamp, haptic, km, plural, timeAgo } from '../lib/format.js';
 import { W } from '../lib/words.js';
 import Avatar from './Avatar.jsx';
 import Count from './Count.jsx';
 import { Icon } from './icons.jsx';
 import { ListingSpec } from './Market.jsx';
-import { Invite, MeetupDetails, styleLabel } from './Meetup.jsx';
+import { Invite, MeetupDetails, TicketTeaser, styleLabel } from './Meetup.jsx';
 import OfferCard from './Offer.jsx';
 import { Sheet } from './ui.jsx';
 
@@ -261,7 +262,7 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
           <Icon name="shield" size={14} strokeWidth={2} /> Hidden from feeds while neighbours review it
         </div>
       )}
-      {post.group && !inGroup && <GroupTag group={post.group} onJoined={() => setPost((p) => ({ ...p, group: { ...p.group, member: true } }))} />}
+      {GROUPS && post.group && !inGroup && <GroupTag group={post.group} onJoined={() => setPost((p) => ({ ...p, group: { ...p.group, member: true } }))} />}
       <div className="neigh-grid">
         <Avatar user={a} size={full ? 46 : 42} link />
         <div className="neigh-main">
@@ -289,7 +290,8 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
             </p>
           )}
           {post.image && !listing && <img className="neigh-photo" src={post.image} alt="" loading="lazy" />}
-          {post.type === 'event' && <Invite post={post} meName={me.name} onRsvp={rsvp} onCheckin={checkin} />}
+          {post.type === 'event' &&
+            (post.extra.ticketed ? <TicketTeaser post={post} /> : <Invite post={post} meName={me.name} onRsvp={rsvp} onCheckin={checkin} />)}
           {listing && <ListingSpec post={post} />}
           {post.type === 'business' && post.shop && <OfferCard post={post} showShop={false} onChange={setPost} />}
 
@@ -340,7 +342,7 @@ export default function NeighCard({ post: initial, onDeleted, onChange, full = f
               </span>
             )}
           </footer>
-          {full && post.type === 'event' && <MeetupDetails post={post} />}
+          {full && post.type === 'event' && !post.extra.ticketed && <MeetupDetails post={post} />}
         </div>
       </div>
 

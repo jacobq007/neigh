@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useApp } from '../app-context.jsx';
+import { GROUPS } from '../lib/features.js';
 import { prepareImage } from '../lib/image.js';
 import { W } from '../lib/words.js';
 import Avatar from '../components/Avatar.jsx';
@@ -70,7 +71,7 @@ export default function Compose() {
   const [preview, setPreview] = useState(null);
   const [place, setPlace] = useState({ place_id: me.place_id, label: me.place, lat: me.lat, lng: me.lng, exact: false });
   const [groups, setGroups] = useState([]);
-  const [groupId, setGroupId] = useState(params.get('group') || '');
+  const [groupId, setGroupId] = useState(GROUPS ? params.get('group') || '' : '');
   const [picker, setPicker] = useState(false);
   const [audience, setAudience] = useState(false);
   // New rules: a neigh is posted from one of your own places, or from the
@@ -90,6 +91,7 @@ export default function Compose() {
   const set = (k) => (v) => setF((prev) => ({ ...prev, [k]: v?.target ? v.target.value : v }));
 
   useEffect(() => {
+    if (!GROUPS) return;
     api('/groups?scope=mine')
       .then((d) => {
         setGroups(d.groups);
@@ -356,30 +358,34 @@ export default function Compose() {
             {!group && <Icon name="check" size={18} />}
           </button>
 
-          <h4 className="dest-h">Your groups</h4>
-          {groups.length === 0 && (
-            <p className="dest-none">
-              You’re not in any groups yet.{' '}
-              <Link to="/meet?tab=groups" onClick={() => setAudience(false)}>
-                Find one
-              </Link>
-            </p>
+          {GROUPS && (
+            <>
+              <h4 className="dest-h">Your groups</h4>
+              {groups.length === 0 && (
+                <p className="dest-none">
+                  You’re not in any groups yet.{' '}
+                  <Link to="/meet?tab=groups" onClick={() => setAudience(false)}>
+                    Find one
+                  </Link>
+                </p>
+              )}
+              {groups.map((g) => (
+                <button type="button" key={g.id} className={`dest-row${String(g.id) === String(groupId) ? ' on' : ''}`} onClick={() => pickGroup(String(g.id))}>
+                  <span className="dest-mark group">
+                    <Icon name={g.icon || 'circle'} size={18} strokeWidth={2} />
+                  </span>
+                  <span className="dest-text">
+                    <strong>{g.name}</strong>
+                    <small>
+                      {g.member_count} members · {g.place}
+                    </small>
+                  </span>
+                  {String(g.id) === String(groupId) && <Icon name="check" size={18} />}
+                </button>
+              ))}
+              {groups.length > 0 && <p className="dest-note">A group neigh shows on the group’s page, and to neighbours nearby marked as from the group.</p>}
+            </>
           )}
-          {groups.map((g) => (
-            <button type="button" key={g.id} className={`dest-row${String(g.id) === String(groupId) ? ' on' : ''}`} onClick={() => pickGroup(String(g.id))}>
-              <span className="dest-mark group">
-                <Icon name={g.icon || 'circle'} size={18} strokeWidth={2} />
-              </span>
-              <span className="dest-text">
-                <strong>{g.name}</strong>
-                <small>
-                  {g.member_count} members · {g.place}
-                </small>
-              </span>
-              {String(g.id) === String(groupId) && <Icon name="check" size={18} />}
-            </button>
-          ))}
-          {groups.length > 0 && <p className="dest-note">A group neigh shows on the group’s page, and to neighbours nearby marked as from the group.</p>}
 
           <h4 className="dest-h">Somewhere else</h4>
           <button type="button" className="dest-row" onClick={() => go('/market/list-home')}>

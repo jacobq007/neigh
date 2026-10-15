@@ -423,6 +423,86 @@ CREATE INDEX IF NOT EXISTS posts_type_status ON posts (type, status);
 CREATE INDEX IF NOT EXISTS posts_shop ON posts (shop_id);
 `);
 
+// ── Meet: ticketed events ───────────────────────────────────────────
+// An event that sells passes is an ordinary 'event' post marked ticketed in
+// extra. It runs on one or more nights, and posts.starts_at follows the next
+// one that hasn't finished.
+db.exec(`
+CREATE TABLE IF NOT EXISTS event_nights (
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  -- People a night can hold, counting everyone each pass admits.
+  capacity INTEGER
+);
+CREATE INDEX IF NOT EXISTS event_nights_post ON event_nights (post_id, starts_at);
+
+-- What people can buy. A pass admits one or more people, for one night or,
+-- as a season pass, for every night. qty is how many can be sold per night
+-- (in all, for a season pass); null means only the night's capacity limits it.
+CREATE TABLE IF NOT EXISTS pass_types (
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  note TEXT,
+  price INTEGER NOT NULL DEFAULT 0,
+  admits INTEGER NOT NULL DEFAULT 1,
+  qty INTEGER,
+  season INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS pass_types_post ON pass_types (post_id, position);
+
+-- One checkout. No payment provider is connected yet, so orders are confirmed
+-- as paid in test mode, with a test reference, and no money moves.
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subtotal INTEGER NOT NULL,
+  fee INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL,
+  method TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'paid',
+  payment_ref TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS orders_post ON orders (post_id, created_at);
+CREATE INDEX IF NOT EXISTS orders_user ON orders (user_id);
+
+-- A pass: what's shown, and scanned, at the gate. night_id is null for a
+-- season pass. names is whoever the buyer put on it.
+CREATE TABLE IF NOT EXISTS tickets (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  pass_type_id INTEGER NOT NULL REFERENCES pass_types(id) ON DELETE CASCADE,
+  night_id INTEGER REFERENCES event_nights(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  names TEXT NOT NULL DEFAULT '',
+  code TEXT NOT NULL UNIQUE,
+  admits INTEGER NOT NULL DEFAULT 1,
+  price INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'valid',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS tickets_post_night ON tickets (post_id, night_id);
+CREATE INDEX IF NOT EXISTS tickets_user ON tickets (user_id);
+
+-- In at the gate: a pass gets in once per night.
+CREATE TABLE IF NOT EXISTS ticket_scans (
+  ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  night_id INTEGER NOT NULL REFERENCES event_nights(id) ON DELETE CASCADE,
+  scanned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (ticket_id, night_id)
+);
+CREATE INDEX IF NOT EXISTS ticket_scans_night ON ticket_scans (night_id);
+`);
+// Where an organiser's pass money goes (a UPI ID), once payments are live.
+addColumn('users', 'payout_upi', 'TEXT');
+
 export function tx(fn) {
   db.exec('BEGIN');
   try {

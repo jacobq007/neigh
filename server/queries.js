@@ -76,6 +76,7 @@ export function privateUser(u) {
       .prepare("SELECT COUNT(*) AS n FROM case_jurors j JOIN cases c ON c.id = j.case_id WHERE j.user_id = ? AND j.vote IS NULL AND c.status = 'open'")
       .get(u.id).n,
     has_shop: !!db.prepare('SELECT 1 FROM shops WHERE owner_id = ?').get(u.id),
+    payout_upi: u.payout_upi || null,
     unread: db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0').get(u.id).n,
   };
 }
@@ -505,6 +506,14 @@ let lastRoll = 0;
 export function rollRecurring(force = false) {
   if (!force && Date.now() - lastRoll < 60e3) return;
   lastRoll = Date.now();
+  // Ticketed events follow their nights: starts_at is the next night that
+  // hasn't finished, or the last one once it's all over.
+  db.prepare(
+    `UPDATE posts SET starts_at = COALESCE(
+       (SELECT MIN(n.starts_at) FROM event_nights n WHERE n.post_id = posts.id AND n.ends_at > :now),
+       (SELECT MAX(n.starts_at) FROM event_nights n WHERE n.post_id = posts.id))
+     WHERE type = 'event' AND EXISTS (SELECT 1 FROM event_nights n WHERE n.post_id = posts.id)`
+  ).run({ now: new Date().toISOString() });
   const closeBefore = Date.now() - 12 * 3600e3;
   const due = db
     .prepare(

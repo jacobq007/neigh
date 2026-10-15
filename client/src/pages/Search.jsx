@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, withCenter } from '../api.js';
 import { useApp } from '../app-context.jsx';
+import { GROUPS } from '../lib/features.js';
 import { eventParts, km, plural } from '../lib/format.js';
 import { SHOP_FILTERS_KEY } from '../lib/market.js';
+import { morph, morphBack } from '../lib/transition.js';
 import Avatar from '../components/Avatar.jsx';
 import { Icon } from '../components/icons.jsx';
 import { HomeRow, ShopRow, ThingRow } from '../components/Market.jsx';
@@ -17,11 +19,11 @@ const SUGGESTIONS = ['chai', 'garba', 'open mic', '2 BHK', 'PG', 'tailor', 'yoga
 const SCOPES = [
   { value: 'shops', label: 'Shops' },
   { value: 'meetups', label: 'Meetups' },
-  { value: 'groups', label: 'Groups' },
+  GROUPS && { value: 'groups', label: 'Groups' },
   { value: 'people', label: 'People' },
   { value: 'neighs', label: 'Neighs' },
   { value: 'listings', label: 'Homes and things' },
-];
+].filter(Boolean);
 // With everything showing, each kind gets a few rows and a way to see the rest.
 const PREVIEW = 3;
 
@@ -129,6 +131,7 @@ function Around({ center }) {
 
 export default function Search() {
   const { center } = useApp();
+  const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [scope, setScope] = useState('all');
   const [res, setRes] = useState(null);
@@ -171,11 +174,20 @@ export default function Search() {
   const shown = SCOPES.filter((s) => (scope === 'all' || scope === s.value) && found?.[s.value].length > 0);
 
   return (
-    <div className="page">
+    <div className="page search-page">
       <TopBar
-        back
+        left={
+          <button
+            className="icon-btn"
+            aria-label="Back"
+            // The box shrinks back into the home bar it came from.
+            onClick={() => (window.history.state?.idx > 0 ? morphBack(navigate) : morph(() => navigate('/')))}
+          >
+            <Icon name="back" size={24} />
+          </button>
+        }
         title={
-          <div className="search-box inline">
+          <div className="search-box inline search-morph">
             <Icon name="search" size={17} />
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Shops, people, neighs…" aria-label="Search" />
             {q && (
@@ -230,7 +242,7 @@ export default function Search() {
             )
           }
         >
-          {total > 0 ? `No ${SCOPES.find((s) => s.value === scope).label.toLowerCase()} match “${q}”.` : `No shops, neighbours, groups or neighs match “${q}”.`}
+          {total > 0 ? `No ${SCOPES.find((s) => s.value === scope).label.toLowerCase()} match “${q}”.` : `No shops, neighbours${GROUPS ? ', groups' : ''} or neighs match “${q}”.`}
         </Empty>
       )}
       {shown.length > 0 && (

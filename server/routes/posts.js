@@ -177,6 +177,10 @@ r.delete('/posts/:id', (req, res) => {
   const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(toInt(req.params.id));
   if (!post) fail(404, 'This neigh was already taken down.');
   if (post.user_id !== req.user.id && !req.user.is_admin) fail(403, 'You can only take down your own neighs.');
+  // Taking it down would take people's passes with it.
+  if (db.prepare("SELECT 1 FROM tickets WHERE post_id = ? AND status = 'valid' LIMIT 1").get(post.id)) {
+    fail(409, 'People have passes for this event, so it can’t be taken down from here.');
+  }
   db.prepare('DELETE FROM posts WHERE id = ?').run(post.id);
   removeUpload(post.image);
   res.json({ ok: true });
@@ -219,6 +223,7 @@ r.post('/posts/:id/pass', (req, res) => {
 r.post('/posts/:id/rsvp', (req, res) => {
   const post = loadPost(req);
   if (post.type !== 'event') fail(400, 'Only meetups take RSVPs.');
+  if (post.extra.ticketed) fail(400, 'This event sells passes. Get yours from its page in Meet.');
   // 'no' is "can't make it": kept so the answer stays visible, never counted.
   const status = ['going', 'maybe', 'no'].includes(req.body.status) ? req.body.status : null;
   if (!status) {
@@ -242,6 +247,7 @@ r.post('/posts/:id/rsvp', (req, res) => {
 r.post('/posts/:id/checkin', (req, res) => {
   const post = loadPost(req);
   if (post.type !== 'event') fail(400, 'You can only check in to meetups.');
+  if (post.extra.ticketed) fail(400, 'Show your pass at the gate instead.');
   if (!checkinOpen(post.starts_at)) fail(400, 'Check-in opens an hour before it starts.');
   db.prepare('INSERT OR IGNORE INTO checkins (post_id, user_id, occurrence) VALUES (?, ?, ?)').run(
     post.id, req.user.id, post.starts_at

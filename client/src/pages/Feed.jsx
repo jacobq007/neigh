@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, withCenter } from '../api.js';
 import { useApp } from '../app-context.jsx';
 import { eventParts, km, placesInBand } from '../lib/format.js';
+import { canMorph, morph } from '../lib/transition.js';
 import { W } from '../lib/words.js';
 import { scroller } from '../components/DeviceFrame.jsx';
 import { Icon } from '../components/icons.jsx';
@@ -136,6 +137,7 @@ const initial = { sections: [], ring: 0, offset: 0, done: false };
 
 export default function Feed() {
   const { me, meta, center, view, setView, refreshMe, where, setWhere, tick, isNew } = useApp();
+  const navigate = useNavigate();
   const [type, setType] = useState('all');
   const [feed, setFeed] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -241,7 +243,16 @@ export default function Feed() {
       <div className="findbar">
         <PlaceSwitch className="findbar-place" />
         <span className="findbar-rule" />
-        <Link to="/search" className="findbar-search">
+        <Link
+          to="/search"
+          className="findbar-search"
+          onClick={(e) => {
+            // The bar grows into the search screen's box.
+            if (!canMorph()) return;
+            e.preventDefault();
+            morph(() => navigate('/search'));
+          }}
+        >
           <Icon name="search" size={18} />
           <span>Search around here</span>
         </Link>

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useApp } from '../app-context.jsx';
+import { GROUPS } from '../lib/features.js';
 import { Icon } from '../components/icons.jsx';
 import { Spinner } from '../components/ui.jsx';
 
@@ -31,7 +32,7 @@ export default function KeyGate() {
         <h1>You’re in as an owner</h1>
         <p>
           Your listings are live in the Market, and people with keys can book visits and ask you questions. The rest of {meta.appName} (what’s happening
-          nearby, meetups, groups) opens with a key from a neighbour.
+          nearby, meetups{GROUPS && ', groups'}) opens with a key from a neighbour.
         </p>
       </div>
       <form className="key-form" onSubmit={upgrade}>

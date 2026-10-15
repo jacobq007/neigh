@@ -107,19 +107,19 @@ function Street({ open }) {
       {HOMES.map((h, i) => (
         <div
           key={i}
-          className={`home${open || at === i ? ' on' : ''}`}
+          className={`street-house${open || at === i ? ' on' : ''}`}
           style={{ left: pct(h.left), width: pct(h.w), height: h.h, '--d': open ? `${i * 0.12}s` : '0s' }}
         >
-          <span className="home-top" />
-          <span className="home-body" />
-          <span className="home-windows">
+          <span className="house-top" />
+          <span className="house-body" />
+          <span className="house-windows">
             {Array.from({ length: h.windows }, (_, j) => (
               <i key={j} />
             ))}
           </span>
-          <span className={`home-door ${h.door}`}>
-            <i className="home-leaf" />
-            {h.door === 'double' && <i className="home-leaf b" />}
+          <span className={`house-door ${h.door}`}>
+            <i className="house-leaf" />
+            {h.door === 'double' && <i className="house-leaf b" />}
           </span>
         </div>
       ))}

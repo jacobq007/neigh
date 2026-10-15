@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from './app-context.jsx';
 import Avatar from './components/Avatar.jsx';
 import { Icon } from './components/icons.jsx';
 import Toast from './components/Toast.jsx';
 import { Empty, Spinner } from './components/ui.jsx';
+import { GROUPS } from './lib/features.js';
 import { W } from './lib/words.js';
 import Welcome from './pages/Welcome.jsx';
 import Login from './pages/Login.jsx';
@@ -12,6 +14,13 @@ import Feed from './pages/Feed.jsx';
 import Market from './pages/Market.jsx';
 import Compose from './pages/Compose.jsx';
 import Meet from './pages/Meet.jsx';
+import EventPage from './pages/EventPage.jsx';
+import Checkout from './pages/Checkout.jsx';
+import Passes from './pages/Passes.jsx';
+import PassPage from './pages/PassPage.jsx';
+import EventCreate from './pages/EventCreate.jsx';
+import HostDashboard from './pages/HostDashboard.jsx';
+import Scanner from './pages/Scanner.jsx';
 import GroupDetail from './pages/GroupDetail.jsx';
 import GroupCreate from './pages/GroupCreate.jsx';
 import Profile from './pages/Profile.jsx';
@@ -72,7 +81,14 @@ function ComposeButton() {
 }
 
 // Full-screen flows and detail pages with their own bottom bar hide the tabs.
-const BARE = ['/new', '/l/', '/market/list-home', '/market/sell', '/shop/setup', '/shop/offer'];
+const BARE = ['/new', '/l/', '/market/list-home', '/market/sell', '/shop/setup', '/shop/offer', '/meet/new', '/e/', '/passes/'];
+
+// A screen reached by a morph (lib/transition.js) has been animated in already;
+// decided once, when it mounts, so its own fade-in never starts up afterwards.
+function PageWrap({ children }) {
+  const [morphed] = useState(() => document.documentElement.classList.contains('vt'));
+  return <div className={`page-wrap${morphed ? ' morphed' : ''}`}>{children}</div>;
+}
 
 function Shell() {
   const { pathname } = useLocation();
@@ -82,9 +98,9 @@ function Shell() {
   const main = me.access !== 'lister' && ['/', `/u/${me.username}`].includes(pathname);
   return (
     <div className={`app${bare ? '' : ' with-tabs'}`}>
-      <div className="page-wrap" key={pathname}>
+      <PageWrap key={pathname}>
         <Outlet />
-      </div>
+      </PageWrap>
       {main && <ComposeButton />}
       {!bare && <TabBar />}
     </div>
@@ -157,9 +173,16 @@ export default function App() {
             <Route path="map" element={<OldMap />} />
             <Route path="new" element={<Compose />} />
             <Route path="meet" element={<Meet />} />
-            <Route path="groups" element={<Navigate to="/meet?tab=groups" replace />} />
-            <Route path="groups/new" element={<GroupCreate />} />
-            <Route path="g/:id" element={<GroupDetail />} />
+            <Route path="meet/new" element={<EventCreate />} />
+            <Route path="e/:id" element={<EventPage />} />
+            <Route path="e/:id/checkout" element={<Checkout />} />
+            <Route path="e/:id/host" element={<HostDashboard />} />
+            <Route path="e/:id/scan" element={<Scanner />} />
+            <Route path="passes" element={<Passes />} />
+            <Route path="passes/:code" element={<PassPage />} />
+            <Route path="groups" element={<Navigate to={GROUPS ? '/meet?tab=groups' : '/meet'} replace />} />
+            <Route path="groups/new" element={GROUPS ? <GroupCreate /> : <Navigate to="/meet" replace />} />
+            <Route path="g/:id" element={GROUPS ? <GroupDetail /> : <Navigate to="/meet" replace />} />
             <Route path="n/:id" element={<NeighPage />} />
             <Route path="p/:id" element={<OldPost />} />
             <Route path="u/:username" element={<Profile />} />

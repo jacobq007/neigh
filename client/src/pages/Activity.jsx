@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useApp } from '../app-context.jsx';
+import { GROUPS } from '../lib/features.js';
 import { timeAgo } from '../lib/format.js';
 import Avatar from '../components/Avatar.jsx';
 import { Icon } from '../components/icons.jsx';
@@ -37,7 +38,7 @@ function target(n) {
   if (n.kind === 'recommend') return '/shop';
   if (n.kind === 'review') return '/review';
   if (n.post) return `/n/${n.post.id}`;
-  if (n.group) return `/g/${n.group.id}`;
+  if (GROUPS && n.group) return `/g/${n.group.id}`;
   if (n.actor) return `/u/${n.actor.username}`;
   return '/';
 }
@@ -49,7 +50,7 @@ export default function Activity() {
   useEffect(() => {
     api('/notifications')
       .then((list) => {
-        setItems(list);
+        setItems(GROUPS ? list : list.filter((n) => n.kind !== 'group_join'));
         // Seen now; the highlight stays until the next visit.
         if (list.some((n) => !n.read)) {
           api('/notifications/read', { method: 'POST' })

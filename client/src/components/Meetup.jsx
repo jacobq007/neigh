@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
+import { GROUPS } from '../lib/features.js';
 import { eventParts, km, plural, repeatLabel, rupees } from '../lib/format.js';
 import Avatar, { Faces } from './Avatar.jsx';
 import { Icon } from './icons.jsx';
@@ -124,11 +125,59 @@ export function Invite({ post, meName, onRsvp, onCheckin }) {
   );
 }
 
+// An event that sells passes, as it shows in the feed: when, where, the
+// price, and the way to its page in Meet.
+export function TicketTeaser({ post }) {
+  const x = post.extra;
+  const p = eventParts(post.starts_at);
+  return (
+    <Link to={`/e/${post.id}`} className="ticket-teaser" onClick={(e) => e.stopPropagation()}>
+      <div className="cal" aria-hidden>
+        <span className="cal-dow">{p.rel === 'Today' ? 'Today' : p.rel === 'Tomorrow' ? 'Tmrw' : p.weekday}</span>
+        <strong>{p.day}</strong>
+        <span className="cal-mon">{p.month}</span>
+      </div>
+      <span className="ticket-teaser-text">
+        <strong>{post.title}</strong>
+        <span>
+          {p.time} · {x.venue || post.place}
+        </span>
+        <span className="ticket-teaser-price">{post.price ? `Passes from ${rupees(post.price)}` : 'Free passes'}</span>
+      </span>
+      <span className="btn primary sm">{post.mine ? 'Manage' : 'Get passes'}</span>
+    </Link>
+  );
+}
+
 // Compact row for lists: the Meet tab, a group page, a profile's plans.
 export function MeetupRow({ post, showDate = false }) {
   const x = post.extra;
   const p = eventParts(post.starts_at);
   const where = post.venue_hidden || !x.venue ? post.place : x.venue;
+  if (x.ticketed) {
+    return (
+      <Link to={`/e/${post.id}`} className="mrow">
+        <div className="mrow-time">
+          {showDate && <span className="mrow-day">{p.rel || `${p.weekday} ${p.day}`}</span>}
+          <strong>{p.time}</strong>
+        </div>
+        <div className="mrow-main">
+          <div className="mrow-kind">
+            <Icon name="ticket" size={12} />
+            {x.category || 'Event'}
+          </div>
+          <strong className="mrow-title">{post.title}</strong>
+          <span className="mrow-where">
+            {where} · {km(post.dist)}
+          </span>
+          <div className="mrow-meta">
+            <span>{post.price ? `Passes from ${rupees(post.price)}` : 'Free passes'}</span>
+            {post.mine && <span className="mrow-me">Hosting</span>}
+          </div>
+        </div>
+      </Link>
+    );
+  }
   return (
     <Link to={`/n/${post.id}`} className="mrow">
       <div className="mrow-time">
@@ -140,7 +189,7 @@ export function MeetupRow({ post, showDate = false }) {
         <div className="mrow-kind">
           <Icon name={x.style === 'meet' ? 'cup' : 'ticket'} size={12} />
           {styleLabel(post)}
-          {post.group && ` · ${post.group.name}`}
+          {GROUPS && post.group && ` · ${post.group.name}`}
         </div>
         <strong className="mrow-title">{post.title}</strong>
         <span className="mrow-where">
@@ -245,7 +294,7 @@ export function MeetupDetails({ post }) {
     <section className="meetup-details" onClick={(e) => e.stopPropagation()}>
       <Link to={`/u/${post.author.username}`} className="host-card">
         <Avatar user={post.author} size={40} />
-        <span>
+        <span className="host-card-text">
           <small>Hosted by</small>
           <strong>{post.author.business_name || post.author.name}</strong>
         </span>

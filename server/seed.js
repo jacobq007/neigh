@@ -12,6 +12,7 @@ import { db, tx, UPLOAD_DIR } from './db.js';
 import { hashPassword, makeInviteCode } from './auth.js';
 import { jitter, placeById } from './places.js';
 import { sampleArt } from './sample-art.js';
+import { passCode } from './tickets.js';
 import './rules.js'; // makes sure the settings table exists
 
 export const SAMPLE_PASSWORD = 'neighbour123';
@@ -605,11 +606,196 @@ export function seed() {
     db.prepare('UPDATE notifications SET read = 0 WHERE user_id = ? AND created_at > ?').run(ids.aarav, hoursAgo(4));
   });
   console.log(`Seeded ${USERS.length} neighbours, ${GROUPS.length} groups, ${POSTS.length} neighs, ${MARKET.length} listings, ${SHOPS.length} shops, ${PASSES.length} passes.`);
+  seedMeet();
+}
+
+// ── Meet: events that sell passes ────────────────────────────────────
+// Navratri runs nine nights from yesterday, so tonight is always night 2.
+// Added to an existing sample database too (see index.js), without a reseed.
+const MEET_ORGANISERS = [
+  { username: 'rangtaali', name: 'Mihir Thakkar', place: 'thaltej', by: 'tanvi.m', phone: '9000000012', biz: ['Rangtaali Events', 'Events'], upi: 'rangtaali@okicici',
+    bio: 'Navratri nights with a live dhol and band, every year since 2015.' },
+  { username: 'sabar.events', name: 'Kiran Solanki', place: 'paldi', by: 'farhan.clicks', phone: '9000000014', biz: ['Sabar Events', 'Events'], upi: 'sabarevents@okaxis',
+    bio: 'Dandiya on the lawns by the river, and concerts the rest of the year.' },
+];
+
+// Kinds for the meetups posted from the composer, so Meet's filters find them.
+const CATEGORY_OF = {
+  'Friday Open Mic at the Kitli': 'Music', 'Garba practice at Shanti Kunj': 'Garba & dandiya', 'Books & Chai': 'Meetups',
+  'Newcomers’ chai meet': 'Meetups', 'Kids’ baking workshop': 'Workshops', 'Sunrise walk through the pols': 'Walks',
+  'Plant swap at the Satellite community garden': 'Meetups', 'The Pol Project live by Vastrapur Lake': 'Music', 'Board game night': 'Meetups',
+  'Photo walk: the old city at dawn': 'Walks', 'Sunday tennis-ball cricket': 'Sports', 'Sunday 10K community run': 'Sports',
+};
+
+// [days from today, hour, minute, hours long] for each night.
+const navratri = (hh, mm, hours) => Array.from({ length: 9 }, (_, i) => [i - 1, hh, mm, hours]);
+
+// passes: [name, note, price, admits, how many a night (in all for a season
+// pass), share of sales, season]. fill: how full each night gets.
+const TICKETED = [
+  { by: 'rangtaali', place: 'thaltej', ago: 24 * 14, title: 'Rangtaali Garba 2026', category: 'Garba & dandiya',
+    venue: 'Aangan Party Plot, Thaltej', cover: { motif: 0, palette: 0 }, names: true,
+    text: 'Nine nights of garba with a live dhol and band on the biggest ground in Thaltej. Food stalls, a separate circle for kids, and the band plays till 1 AM.',
+    rules: ['Traditional wear only', 'Entry closes at 11 PM', 'Parking at Gate 2, ₹50'],
+    nights: navratri(20, 30, 4.5), capacity: 1200,
+    passes: [
+      ['Single pass', 'One entry', 349, 1, 500, 0.46], ['Couple pass', 'Two entries, come in together', 649, 2, 250, 0.34],
+      ['Group of 4', 'Four entries · kids under 10 free', 1199, 4, 60, 0.12], ['Season pass', 'Every night, one person. Photo ID at the first entry.', 2499, 1, 150, 0, true],
+    ],
+    season: 110, fill: [0.94, 0.66, 0.5, 0.42, 0.47, 0.88, 1, 0.74, 0.55],
+    mine: { night: 1, pass: 'Couple pass', names: 'Aarav Shah & Riya Patel', method: 'upi_app' } },
+  { by: 'aarav', place: 'navrangpura', ago: 24 * 10, title: 'Sahajanand Society Navratri', category: 'Garba & dandiya',
+    venue: 'Sahajanand Society compound, Navrangpura', cover: { motif: 1, palette: 1 }, names: true, upi: 'aarav.shah@okhdfc',
+    text: 'Our society’s Navratri in the compound, like every year. Residents come free. Friends and family are welcome with a guest pass, which pays for the band and the prasad.',
+    rules: ['Residents, bring your society card', 'Guests come in with a resident', 'Music stops at midnight'],
+    nights: navratri(21, 0, 3), capacity: 250,
+    passes: [
+      ['Residents', 'Families living in Sahajanand. Add your flat number.', 0, 1, null, 0.5], ['Guest pass', 'Friends and family of residents', 150, 1, 120, 0.4],
+      ['Guest family pass', 'Up to 4 guests together', 450, 4, 20, 0.1],
+    ],
+    fill: [0.92, 0.64, 0.5, 0.44, 0.48, 0.84, 0.96, 0.62, 0.5] },
+  { by: 'sabar.events', place: 'paldi', ago: 24 * 12, title: 'Riverside Dandiya Nights', category: 'Garba & dandiya',
+    venue: 'Riverside Lawns, Paldi', cover: { motif: 2, palette: 2 },
+    text: 'Dandiya on the lawns by the river, with a DJ till 1 AM. Forgot your sticks? They’re on sale at the gate.',
+    rules: ['Dandiya sticks on sale at the gate', 'Traditional wear preferred', 'No entry after 11:30 PM'],
+    nights: navratri(21, 0, 4), capacity: 700,
+    passes: [['Single pass', 'One entry', 499, 1, 400, 0.7], ['Couple pass', 'Two entries, come in together', 899, 2, 150, 0.3], ['Season pass', 'Every night, one person', 2999, 1, 80, 0, true]],
+    season: 80, fill: [0.8, 0.55, 0.4, 0.36, 0.42, 0.86, 0.97, 0.6, 0.46] },
+  { by: 'dhruv.p', place: 'navrangpura', ago: 72, title: 'Garba basics in one evening', category: 'Workshops',
+    venue: 'Shanti Kunj community hall, Navrangpura', cover: { motif: 3, palette: 3 },
+    text: 'Never done garba, or forgot it all since last year? In 90 minutes we go through 2-taali, 3-taali and the dodhiyu, slowly. You’ll be ready for the big grounds by night.',
+    rules: ['Comfortable shoes', 'Beginners only, really'],
+    nights: 'saturday', capacity: 40,
+    passes: [['Class pass', 'Shoes off, water bottle on', 199, 1, null, 1]],
+    fill: [0.7], mine: { night: 0, pass: 'Class pass', names: 'Aarav Shah', method: 'upi_id' } },
+];
+
+const FIRST = ['Aditi', 'Bhavin', 'Chirag', 'Dhara', 'Ekta', 'Foram', 'Gaurav', 'Hiral', 'Ishan', 'Jinal', 'Karan', 'Komal', 'Mansi', 'Nirav',
+  'Pooja', 'Parth', 'Ronak', 'Shreya', 'Tejas', 'Urvi', 'Vishal', 'Yash', 'Zeel', 'Krupa', 'Nidhi', 'Dev', 'Riddhi', 'Meet', 'Sejal', 'Hardik'];
+const LAST = ['Patel', 'Shah', 'Desai', 'Mehta', 'Joshi', 'Trivedi', 'Pandya', 'Parikh', 'Modi', 'Vyas', 'Dave', 'Bhatt', 'Thakkar', 'Chauhan', 'Solanki', 'Parmar'];
+const pickOne = (list) => list[Math.floor(rng() * list.length)];
+const guestNames = (admits) => {
+  const one = `${pickOne(FIRST)} ${pickOne(LAST)}`;
+  return admits === 1 ? one : admits === 2 ? `${one} & ${pickOne(FIRST)}` : `${one} + ${admits - 1}`;
+};
+const PAY = ['upi_app', 'upi_app', 'upi_app', 'upi_id', 'card', 'netbanking'];
+
+export function seedMeet() {
+  const now = Date.now();
+  const idOf = (u) => db.prepare('SELECT id FROM users WHERE username = ?').get(u)?.id;
+  const random = (n) => Math.floor(rng() * n);
+  let tickets = 0;
+  tx(() => {
+    for (const u of MEET_ORGANISERS) {
+      if (idOf(u.username)) continue;
+      const p = placeById(u.place);
+      const at = jitter(p.lat, p.lng, 250);
+      db.prepare(
+        `INSERT INTO users (username, name, password_hash, bio, phone, place_id, lat, lng, is_business, business_name, business_category,
+           invite_code, invited_by, is_sample, payout_upi, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 1, ?, ?)`
+      ).run(u.username, u.name, hashPassword(SAMPLE_PASSWORD), u.bio, u.phone, p.id, at.lat, at.lng, u.biz[0], u.biz[1],
+        makeInviteCode(u.username), idOf(u.by) ?? null, u.upi, hoursAgo(24 * 30));
+    }
+    for (const [title, category] of Object.entries(CATEGORY_OF)) {
+      db.prepare("UPDATE posts SET extra = json_set(extra, '$.category', ?) WHERE type = 'event' AND title = ? AND json_extract(extra, '$.category') IS NULL").run(category, title);
+    }
+    const order = db.prepare(
+      "INSERT INTO orders (post_id, user_id, subtotal, fee, total, method, status, payment_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, 'paid', ?, ?)"
+    );
+    const ticket = db.prepare(
+      'INSERT INTO tickets (order_id, post_id, pass_type_id, night_id, user_id, names, code, admits, price, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const scanIn = db.prepare('INSERT OR IGNORE INTO ticket_scans (ticket_id, night_id, scanned_by, at) VALUES (?, ?, ?, ?)');
+
+    for (const e of TICKETED) {
+      const host = idOf(e.by);
+      if (!host) continue;
+      if (e.upi) db.prepare('UPDATE users SET payout_upi = COALESCE(payout_upi, ?) WHERE id = ?').run(e.upi, host);
+      const place = placeById(e.place);
+      const pt = jitter(place.lat, place.lng, 600);
+      const spec = e.nights === 'saturday' ? [[null, 18, 0, 1.5]] : e.nights;
+      const nights = spec.map(([d, hh, mm, hours]) => {
+        const starts = d === null ? nextDow(6, hh, mm) : istDay(d, hh, mm);
+        return { starts_at: starts, ends_at: new Date(Date.parse(starts) + hours * 3600e3).toISOString() };
+      });
+      const next = nights.find((n) => Date.parse(n.ends_at) > now) || nights.at(-1);
+      const extra = { style: 'event', ticketed: true, category: e.category, venue: e.venue, rules: e.rules, names_required: !!e.names, cover: e.cover };
+      const created = now - e.ago * 3600e3;
+      const postId = Number(
+        db
+          .prepare(
+            `INSERT INTO posts (user_id, type, text, title, price, starts_at, extra, lat, lng, place_id, created_at)
+             VALUES (?, 'event', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(host, e.text, e.title, Math.min(...e.passes.map((p) => p[2])), next.starts_at, JSON.stringify(extra), pt.lat, pt.lng, place.id, new Date(created).toISOString())
+          .lastInsertRowid
+      );
+      for (const n of nights) {
+        n.id = Number(db.prepare('INSERT INTO event_nights (post_id, starts_at, ends_at, capacity) VALUES (?, ?, ?, ?)').run(postId, n.starts_at, n.ends_at, e.capacity).lastInsertRowid);
+      }
+      const types = e.passes.map(([name, note, price, admits, qty, weight, season], i) => ({
+        id: Number(db.prepare('INSERT INTO pass_types (post_id, name, note, price, admits, qty, season, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(postId, name, note, price, admits, qty, season ? 1 : 0, i).lastInsertRowid),
+        name, price, admits, qty, weight, season: !!season,
+      }));
+
+      // One order per pass, bought some time between the event going up and its night.
+      const sell = (type, night, buyer, names, beforeMs, method) => {
+        const at = new Date(created + (Math.min(now, beforeMs) - created) * Math.sqrt(rng())).toISOString();
+        const fee = type.price ? 15 : 0;
+        const oid = Number(order.run(postId, buyer, type.price, fee, type.price + fee, type.price ? method || pickOne(PAY) : 'free', type.price ? 'test_seed' : null, at).lastInsertRowid);
+        tickets++;
+        return Number(ticket.run(oid, postId, type.id, night?.id ?? null, buyer, names, passCode(e.title, random), type.admits, type.price, at).lastInsertRowid);
+      };
+      // The crowd's passes are booked to the host, like box-office sales, so no
+      // sample neighbour ends up holding hundreds of them.
+      const seasonIds = [];
+      const seasonType = types.find((t) => t.season);
+      for (let i = 0; i < (e.season || 0); i++) seasonIds.push(sell(seasonType, null, host, guestNames(1), Date.parse(nights[0].starts_at)));
+
+      if (e.mine) {
+        const t = types.find((x) => x.name === e.mine.pass);
+        const night = nights[e.mine.night];
+        const at = new Date(now - 26 * 3600e3).toISOString();
+        const fee = t.price ? 15 : 0;
+        const oid = Number(order.run(postId, idOf('aarav'), t.price, fee, t.price + fee, e.mine.method, 'test_seed', at).lastInsertRowid);
+        ticket.run(oid, postId, t.id, night.id, idOf('aarav'), e.mine.names, passCode(e.title, random), t.admits, t.price, at);
+        tickets++;
+      }
+
+      nights.forEach((night, i) => {
+        const start = Date.parse(night.starts_at);
+        const sold = Object.fromEntries(types.map((t) => [t.id, 0]));
+        let need = Math.round(e.fill[i] * e.capacity) - (e.season || 0) - (e.mine && e.mine.night === i ? types.find((x) => x.name === e.mine.pass).admits : 0);
+        const ids = [];
+        while (need > 0) {
+          const fits = types.filter((t) => !t.season && (t.qty == null || sold[t.id] < t.qty) && t.admits <= need);
+          if (!fits.length) break;
+          let x = rng() * fits.reduce((a, t) => a + t.weight, 0);
+          const t = fits.find((f) => (x -= f.weight) < 0) || fits.at(-1);
+          ids.push(sell(t, night, host, guestNames(t.admits), start));
+          sold[t.id]++;
+          need -= t.admits;
+        }
+        // Who has come in so far: nearly everyone on a past night, a share of
+        // tonight's once the gate is open.
+        if (now < start - 30 * 60e3) return;
+        const share = Date.parse(night.ends_at) <= now ? 0.93 : Math.min(0.9, (now - start + 30 * 60e3) / (3 * 3600e3));
+        const window = Math.min(now - start + 30 * 60e3, 3 * 3600e3);
+        for (const id of [...ids, ...seasonIds]) {
+          if (rng() < share) scanIn.run(id, night.id, host, new Date(start - 30 * 60e3 + rng() * window).toISOString());
+        }
+      });
+    }
+  });
+  console.log(`Seeded ${TICKETED.length} ticketed events with ${tickets} passes.`);
 }
 
 function reset() {
   tx(() => {
     for (const t of [
+      'ticket_scans', 'tickets', 'orders', 'pass_types', 'event_nights',
       'case_jurors', 'cases', 'reports', 'flags', 'arrivals', 'mutes',
       'notifications', 'post_views', 'checkins', 'passes', 'rsvps', 'comments', 'likes', 'post_photos', 'vouches', 'visit_requests',
       'saved_searches', 'offer_claims', 'stamps', 'shop_recs', 'shop_items', 'posts', 'shops', 'otp_codes', 'group_members', 'community_groups', 'users',

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
 import { db, UPLOAD_DIR } from './db.js';
-import { seed } from './seed.js';
+import { seed, seedMeet } from './seed.js';
 import authRoutes, { APP_NAME, DEMO_ENABLED } from './routes/auth.js';
 import postRoutes from './routes/posts.js';
 import groupRoutes from './routes/groups.js';
@@ -14,6 +14,7 @@ import shopRoutes from './routes/shops.js';
 import civicRoutes from './routes/civic.js';
 import searchRoutes from './routes/search.js';
 import simRoutes from './routes/sim.js';
+import meetRoutes from './routes/meet.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(root, 'dist');
@@ -28,6 +29,9 @@ const DEV = process.argv.includes('--dev');
 if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
   if (DEV || process.env.SEED_SAMPLE_DATA === 'true') seed();
   else console.log('Empty database. Create the first account with: npm run create-admin -- --username you --name "Your Name"');
+} else if (DEV && !db.prepare('SELECT 1 FROM event_nights LIMIT 1').get() && db.prepare("SELECT 1 FROM users WHERE username = 'aarav' AND is_sample = 1").get()) {
+  // A sample database from before Meet sold passes: add the ticketed events.
+  seedMeet();
 }
 
 const app = express();
@@ -43,7 +47,7 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true 
 // Market and Shops first: they're the parts open to owners without a key.
 // The simulator's API exists only in development.
 if (DEV) app.use('/api', simRoutes);
-app.use('/api', authRoutes, marketRoutes, shopRoutes, searchRoutes, civicRoutes, postRoutes, groupRoutes, userRoutes);
+app.use('/api', authRoutes, marketRoutes, shopRoutes, searchRoutes, civicRoutes, meetRoutes, postRoutes, groupRoutes, userRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Production: serve the built web app, and let the client router handle paths.

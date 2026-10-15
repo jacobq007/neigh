@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, withCenter } from '../api.js';
 import { useApp } from '../app-context.jsx';
+import { GROUPS } from '../lib/features.js';
 import { km, monthYear, plural, timeAgo, waLink } from '../lib/format.js';
 import { W } from '../lib/words.js';
 import Avatar from '../components/Avatar.jsx';
@@ -264,14 +265,14 @@ export default function Profile() {
         items={[
           { value: 'lately', label: 'Lately' },
           { value: 'neighs', label: `${u.neighs.length} ${u.neighs.length === 1 ? W.post : W.posts}` },
-          { value: 'groups', label: plural(u.groups.length, 'group') },
-        ]}
+          GROUPS && { value: 'groups', label: plural(u.groups.length, 'group') },
+        ].filter(Boolean)}
         value={tab}
         onChange={setTab}
         className="profile-seg"
       />
 
-      {tab === 'lately' && <Lately items={u.lately} />}
+      {tab === 'lately' && <Lately items={GROUPS ? u.lately : u.lately.filter((i) => i.kind !== 'joined' && i.kind !== 'started')} />}
       {tab === 'neighs' &&
         (u.neighs.length ? (
           u.neighs.map((p) => <NeighCard key={p.id} post={p} onDeleted={(id) => setU((x) => ({ ...x, neighs: x.neighs.filter((n) => n.id !== id) }))} />)
@@ -280,7 +281,7 @@ export default function Profile() {
             {u.is_me ? `Let ${u.place} know what’s happening.` : null}
           </Empty>
         ))}
-      {tab === 'groups' &&
+      {GROUPS && tab === 'groups' &&
         (u.groups.length ? (
           <div className="group-list">
             {u.groups.map((g) => (

@@ -486,10 +486,13 @@ function MarketList({ kinds, kind, setKind, onMap }) {
         <div className="market-head-row">
           <h1 className="market-title">Market</h1>
           <PlaceSwitch className="loc market-place" />
-          {onMap && (
+          {/* Shelves without a map keep the space, so the place stays put. */}
+          {onMap ? (
             <button type="button" className="icon-btn" onClick={onMap} aria-label="Show on the map">
               <Icon name="map" size={22} />
             </button>
+          ) : (
+            <span className="icon-btn icon-gap" aria-hidden="true" />
           )}
           <button type="button" className="icon-btn" onClick={() => navigate('/market/mine')} aria-label="Your listings">
             <Icon name="bookmark" size={21} />
