@@ -1,0 +1,59 @@
+/* Four equal targets share an icon row, a text baseline and a fixed active marker. */
+.tabbar.inset-dock {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  width: min(calc(100% - 24px), 456px);
+  height: 60px;
+  bottom: calc(var(--sab) + 6px);
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 20px;
+  box-shadow: 0 3px 16px rgba(20, 22, 20, .09);
+}
+.inset-dock .tab {
+  position: relative;
+  display: grid;
+  grid-template-rows: 24px 14px;
+  place-content: center;
+  justify-items: center;
+  row-gap: 3px;
+  padding: 0;
+  min-width: 0;
+}
+.inset-dock .tab > .ic,
+.inset-dock .tab > .avatar {
+  align-self: center;
+  width: 24px;
+  height: 24px;
+}
+.inset-dock .tab-label {
+  line-height: 14px;
+  white-space: nowrap;
+}
+.inset-dock .tab.active::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 3px;
+  width: 12px;
+  height: 2px;
+  margin-inline: auto;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.dm-content {padding:12px 16px 34px}
+.dm-content input,.dm-content textarea {border:1px solid var(--line-2);border-radius:12px;color:var(--ink);background:var(--soft);padding:10px 12px;font:inherit;min-width:0}
+.dm-find,.dm-actions,.dm-row>div,.dm-peer,.dm-pin,.dm-log header {display:flex;align-items:center;gap:9px}
+.dm-find input,.dm-peer {flex:1}
+.dm-group {margin:22px 0}
+.dm-group h2 {font-size:16px;margin:0 0 4px}
+.dm-row {border-bottom:1px solid var(--line);padding:10px 0}
+.dm-peer,.dm-peer>span {min-width:0}
+.dm-peer strong,.dm-peer small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-peer small,.dm-log time,.dm-back,.dm-pin {color:var(--ink-2);font-size:13px}
+.dm-pin {min-height:44px}.dm-pin[aria-pressed=true]{color:var(--accent-ink)}
+.dm-actions {margin:8px 0 0}.dm-log article {border-bottom:1px solid var(--line);padding:13px 0}
+.dm-log header {justify-content:space-between}.dm-log p {white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;color:var(--ink)}
+.dm-compose {display:grid;gap:6px;margin-top:14px}.dm-compose label {font-weight:600}.dm-compose button {justify-self:end}

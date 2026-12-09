@@ -1,9 +1,12 @@
+import { useState } from 'react';
+import Chats from './pages/Chats.jsx';
+import './member-ui.css';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from './app-context.jsx';
 import Avatar from './components/Avatar.jsx';
 import { Icon } from './components/icons.jsx';
 import Toast from './components/Toast.jsx';
-import { Empty, Spinner } from './components/ui.jsx';
+import { Empty, Sheet, Spinner } from './components/ui.jsx';
 import { W } from './lib/words.js';
 import Welcome from './pages/Welcome.jsx';
 import Login from './pages/Login.jsx';
@@ -52,23 +55,29 @@ function TabBar() {
     );
   }
   return (
-    <nav className="tabbar">
-      {tab('/', 'Around', <Icon name="around" size={24} />, true)}
-      {tab('/market', 'Market', <Icon name="tag" size={24} />)}
-      {tab('/meet', 'Meet', <Icon name="meet" size={24} />)}
-      {tab(`/u/${me.username}`, 'You', <Avatar user={me} size={24} />)}
+    <nav className="tabbar inset-dock" aria-label="Main navigation">
+      {tab('/', 'Around', <Icon name="around" size={23} />, true)}
+      {tab('/meet', 'Meetups', <Icon name="meet" size={23} />)}
+      {tab('/messages', 'Chats', <Icon name="chime" size={23} />)}
+      {tab(`/u/${me.username}`, 'Profile', <Avatar user={me} size={24} />)}
     </nav>
   );
 }
 
 // The floating "Neigh" button, on the four main tabs only.
 function ComposeButton() {
-  return (
-    <Link to="/new" className="fab" aria-label={`${W.compose} something`}>
-      <Icon name="wave" size={20} strokeWidth={2.2} />
-      <span>{W.compose}</span>
-    </Link>
-  );
+  const [open,setOpen] = useState(false);
+  return <>
+    <button className="fab" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
+      <Icon name="wave" size={20}/><span>{W.compose}</span>
+    </button>
+    <Sheet open={open} onClose={()=>setOpen(false)} title="Neigh">
+      <div className="menu-list">
+        <Link to="/new" onClick={()=>setOpen(false)}><Icon name="wave" size={21}/>Write a neigh</Link>
+        <Link to="/market" onClick={()=>setOpen(false)}><Icon name="tag" size={21}/>Market</Link>
+      </div>
+    </Sheet>
+  </>;
 }
 
 // Full-screen flows and detail pages with their own bottom bar hide the tabs.
@@ -153,6 +162,7 @@ export default function App() {
         ) : me ? (
           <Route element={<Shell />}>
             <Route index element={<Feed />} />
+            <Route path="messages/:username?" element={<Chats />} />
             <Route path="market" element={<Market />} />
             <Route path="map" element={<OldMap />} />
             <Route path="new" element={<Compose />} />

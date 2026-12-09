@@ -13,6 +13,7 @@ import marketRoutes from './routes/market.js';
 import shopRoutes from './routes/shops.js';
 import civicRoutes from './routes/civic.js';
 import searchRoutes from './routes/search.js';
+import chatRoutes, { seedDemoChats } from './routes/chats.js';
 import simRoutes from './routes/sim.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,6 +31,8 @@ if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
   else console.log('Empty database. Create the first account with: npm run create-admin -- --username you --name "Your Name"');
 }
 
+if (DEV) seedDemoChats();
+
 const app = express();
 app.disable('x-powered-by');
 app.use((_req, res, next) => {
@@ -43,7 +46,7 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true 
 // Market and Shops first: they're the parts open to owners without a key.
 // The simulator's API exists only in development.
 if (DEV) app.use('/api', simRoutes);
-app.use('/api', authRoutes, marketRoutes, shopRoutes, searchRoutes, civicRoutes, postRoutes, groupRoutes, userRoutes);
+app.use('/api', authRoutes, chatRoutes, marketRoutes, shopRoutes, searchRoutes, civicRoutes, postRoutes, groupRoutes, userRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Production: serve the built web app, and let the client router handle paths.
