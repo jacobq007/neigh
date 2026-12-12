@@ -185,6 +185,7 @@ export default function Profile() {
           )}
         </div>
 
+        {!u.is_me && me.access !== 'lister' && u.access !== 'lister' && <div className="id-actions"><Link className="btn soft" to={'/messages/'+u.username}><Icon name="chime" size={17}/>Chat</Link></div>}
         {u.is_me ? (
           <div className="id-actions">
             <Link to="/settings" className="btn soft">
