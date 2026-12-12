@@ -48,7 +48,12 @@
 .dm-find,.dm-actions,.dm-row>div,.dm-peer,.dm-log header {display:flex;align-items:center;gap:9px}
 .dm-find input,.dm-peer {flex:1}
 .dm-group {margin:22px 0}
-.dm-group h2 {font-size:16px;margin:0 0 4px}
+.dm-group h2,.dm-archive-label {font-size:16px;font-weight:700}
+.dm-group h2 {margin:0 0 4px}
+.dm-archive-link {display:flex;align-items:center;gap:10px;min-height:48px;margin-top:12px;border-bottom:1px solid var(--line)}
+.dm-archive-label {flex:1}
+.dm-archive-count,.dm-archive-link > svg {color:var(--ink-2)}
+.dm-archive-count {font-size:13px}
 .dm-row {border-bottom:1px solid var(--line);padding:10px 0}
 .dm-peer,.dm-peer>span {min-width:0}
 .dm-peer strong,.dm-peer small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
