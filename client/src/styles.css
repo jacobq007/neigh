@@ -3082,6 +3082,34 @@ p {
   justify-content: space-between;
   padding: 0 12px 0 6px;
 }
+.compose-meetup-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.compose-meetup-bar h1,.compose-meetup-title {
+  margin: 0;
+  font-size: 16px;
+}
+.compose-meetup-bar button:first-child { justify-self: start; }
+.compose-meetup-bar button:last-child { justify-self: end; }
+.compose-meetup-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 16px 0;
+  padding: 10px 12px;
+}
+.compose-meetup-title.panel {
+  justify-content: center;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.compose-meetup-title.section {
+  padding-left: 0;
+  border-bottom: 1px solid var(--line);
+}
 .btn.pill {
   padding: 0 18px;
 }

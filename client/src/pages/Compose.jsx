@@ -50,7 +50,11 @@ export default function Compose() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const asked = params.get('kind') || params.get('type');
-  const [kind, setKind] = useState(KIND_TABS.some((k) => k.value === asked) ? asked : 'post');
+  const meetupOnly = asked === 'event';
+  const previewStyle = meetupOnly && window.location.hostname === 'localhost' ? params.get('preview') : null;
+  const meetupTitleInBar = meetupOnly && !['panel', 'section'].includes(previewStyle);
+  const [selectedKind, setKind] = useState(KIND_TABS.some((k) => k.value === asked) ? asked : 'post');
+  const kind = meetupOnly ? 'event' : selectedKind;
   const [text, setText] = useState('');
   const [f, setF] = useState({
     title: '',
@@ -175,20 +179,15 @@ export default function Compose() {
     setGroupId(id);
     setAudience(false);
   };
-  const go = (to) => {
-    setAudience(false);
-    navigate(to);
-  };
-
   return (
     <div className="page compose">
-      <header className="topbar compose-bar">
+      <header className={`topbar compose-bar${meetupTitleInBar ? ' compose-meetup-bar' : ''}`}>
         <button className="text-btn" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))}>
           Cancel
         </button>
-        <span />
+        {meetupTitleInBar ? <h1>Host a meetup</h1> : <span />}
         <button className="btn primary sm pill" onClick={submit} disabled={!valid || saving}>
-          {saving ? <Spinner small /> : W.compose}
+          {saving ? <Spinner small /> : meetupOnly ? 'Post' : W.compose}
         </button>
       </header>
 
@@ -204,7 +203,13 @@ export default function Compose() {
         <Icon name="chevronDown" size={18} />
       </button>
 
-      <Segmented items={KIND_TABS} value={kind} onChange={setKind} className="kind-seg" />
+      {!meetupOnly && <Segmented items={KIND_TABS} value={kind} onChange={setKind} className="kind-seg" />}
+      {meetupOnly && !meetupTitleInBar && (
+        <h1 className={`compose-meetup-title ${previewStyle}`}>
+          <Icon name="cup" size={19} />
+          Host a meetup
+        </h1>
+      )}
 
       <div className="compose-body">
         <Avatar user={me} size={40} />
@@ -381,37 +386,6 @@ export default function Compose() {
           ))}
           {groups.length > 0 && <p className="dest-note">A group neigh shows on the group’s page, and to neighbours nearby marked as from the group.</p>}
 
-          <h4 className="dest-h">Somewhere else</h4>
-          <button type="button" className="dest-row" onClick={() => go('/market/list-home')}>
-            <span className="dest-mark">
-              <Icon name="house" size={19} />
-            </span>
-            <span className="dest-text">
-              <strong>List a home to rent</strong>
-              <small>In the Market, with photos, rent and visit times</small>
-            </span>
-            <Icon name="chevronRight" size={18} className="dim" />
-          </button>
-          <button type="button" className="dest-row" onClick={() => go('/market/sell')}>
-            <span className="dest-mark">
-              <Icon name="tag" size={19} />
-            </span>
-            <span className="dest-text">
-              <strong>Sell or give something away</strong>
-              <small>In the Market; people hold it for 24 hours</small>
-            </span>
-            <Icon name="chevronRight" size={18} className="dim" />
-          </button>
-          <button type="button" className="dest-row" onClick={() => go(me.has_shop ? '/shop/offer/new' : '/shop/setup')}>
-            <span className="dest-mark">
-              <Icon name="shop" size={19} />
-            </span>
-            <span className="dest-text">
-              <strong>{me.has_shop ? 'An offer from your shop' : 'Put your shop on neigh'}</strong>
-              <small>{me.has_shop ? 'Claimed with a code at your counter' : 'A free page and offers for neighbours'}</small>
-            </span>
-            <Icon name="chevronRight" size={18} className="dim" />
-          </button>
         </div>
       </Sheet>
     </div>
