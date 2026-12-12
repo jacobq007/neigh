@@ -1,21 +1,88 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useApp } from '../app-context.jsx';
 import Avatar from '../components/Avatar.jsx';
 import { Icon } from '../components/icons.jsx';
-import { Spinner, TopBar } from '../components/ui.jsx';
+import { Sheet, Spinner, TopBar } from '../components/ui.jsx';
 
 const stamp = iso => new Date(iso).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 export default function Chats() {
   const {username}=useParams();
   return <ChatPage key={username||'inbox'} username={username}/>;
 }
+// Keep the conversation link's normal tap and keyboard behaviour.
+function ConversationLink({ row, onOptions }) {
+  const press = useRef(null);
+  const suppressClick = useRef(false);
+  const available = row.state === 'accepted';
+  function cancel() {
+    clearTimeout(press.current?.timer);
+    press.current = null;
+  }
+  useEffect(() => {
+    window.addEventListener('scroll', cancel, true);
+    window.addEventListener('blur', cancel);
+    return () => {
+      cancel();
+      window.removeEventListener('scroll', cancel, true);
+      window.removeEventListener('blur', cancel);
+    };
+  }, []);
+  function begin(event) {
+    cancel();
+    suppressClick.current = false;
+    if (!available || !event.isPrimary || event.button !== 0) return;
+    const link = event.currentTarget;
+    const timer = setTimeout(() => {
+      suppressClick.current = true;
+      onOptions(row, link);
+    }, 500);
+    press.current = { timer, x: event.clientX, y: event.clientY };
+  }
+  function move(event) {
+    const start = press.current;
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) cancel();
+  }
+  function context(event) {
+    if (!available) return;
+    event.preventDefault();
+    if (event.nativeEvent.pointerType === 'touch') return;
+    cancel();
+    onOptions(row, event.currentTarget);
+  }
+  return <Link className="dm-peer" to={'/messages/'+row.username} draggable={false}
+    aria-haspopup={available ? 'dialog' : undefined}
+    aria-keyshortcuts={available ? 'Shift+F10' : undefined}
+    onPointerDown={begin} onPointerMove={move} onPointerUp={cancel}
+    onPointerCancel={cancel} onPointerLeave={cancel} onContextMenu={context}
+    onKeyDown={event => {
+      if (available && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+        event.preventDefault();
+        onOptions(row, event.currentTarget);
+      }
+    }}
+    onClick={event => {
+      if (suppressClick.current) { event.preventDefault(); suppressClick.current = false; }
+    }}>
+    <Avatar user={row} size={38}/><span><strong>{row.name}</strong><small>{row.body}</small></span>
+  </Link>;
+}
 function ChatPage({username}){
   const {me}=useApp();
   const navigate=useNavigate();
   const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [draft,setDraft]=useState(''),[lookup,setLookup]=useState(''),[revision,refresh]=useState(0);
+  const [optionsFor,setOptionsFor]=useState(null);
+  const opener=useRef(null);
+  function showOptions(row,element) {
+    opener.current=element;
+    setOptionsFor(row.username);
+  }
+  function closeOptions() {
+    setOptionsFor(null);
+    opener.current?.focus({preventScroll:true});
+  }
   const route=username?'/chats/'+encodeURIComponent(username):'/chats';
   useEffect(()=>{
     const ctl=new AbortController();
@@ -46,11 +113,11 @@ function ChatPage({username}){
   function group(title,rows){
     if(!rows.length)return null;
     return <section className="dm-group"><h2>{title}</h2>{rows.map(r=><article className="dm-row" key={r.username}>
-      <div><Link className="dm-peer" to={'/messages/'+r.username}><Avatar user={r} size={38}/><span><strong>{r.name}</strong><small>{r.body}</small></span></Link>
-      {r.state==='accepted'&&<button className="dm-pin" aria-label={(r.pinned?'Unpin ':'Pin ')+r.name} aria-pressed={!!r.pinned} disabled={busy} onClick={()=>change('/chats/'+r.username+'/pin','PUT',{pinned:!r.pinned})}><Icon name="bookmark" size={18}/>{r.pinned?'Unpin':'Pin'}</button>}</div>
+      <div><ConversationLink row={r} onOptions={showOptions}/></div>
       {r.state==='pending'&&r.starter!==me.id&&buttons(r.username)}</article>)}</section>;
   }
   const rows=Array.isArray(data)?data:[];
+  const selected=rows.find(r=>r.username===optionsFor && r.state==='accepted');
   const canWrite=data&&['accepted','new'].includes(data.state);
   return <div className="page dm-page"><TopBar back title={username?(data?.peer.name||'Chat'):'Chats'}/><div className="dm-content">
     {error&&<p role="alert">{error}</p>}
@@ -76,5 +143,12 @@ function ChatPage({username}){
         <button className="btn primary sm" disabled={!draft.trim()||busy}>{data.state==='new'?'Send introduction':'Send'}</button>
       </form>}
     </>}
-  </div></div>;
+  </div>
+    <Sheet open={!!selected} onClose={closeOptions} title={selected?.name}>
+      {selected && <div className="menu-list"><button autoFocus disabled={busy} onClick={() => {
+        const pinned = !selected.pinned;
+        change('/chats/'+selected.username+'/pin','PUT',{pinned},closeOptions);
+      }}><Icon name="bookmark" size={19}/>{selected.pinned ? 'Unpin chat' : 'Pin chat'}</button></div>}
+    </Sheet>
+  </div>;
 }
