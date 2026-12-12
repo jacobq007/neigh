@@ -9,7 +9,7 @@ import Avatar from '../components/Avatar.jsx';
 import { Icon } from '../components/icons.jsx';
 import { MeetupRow } from '../components/Meetup.jsx';
 import NeighCard from '../components/NeighCard.jsx';
-import { Empty, Spinner, TopBar } from '../components/ui.jsx';
+import { Empty, Sheet, Spinner, TopBar } from '../components/ui.jsx';
 
 const LIMIT = 300;
 
@@ -123,12 +123,54 @@ function GroupSay({ group, onPosted }) {
   );
 }
 
+function GroupRoster({ groupId, viewer, onClose }) {
+  const [members, setMembers] = useState(null);
+  const [error, setError] = useState(null);
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listRef.current?.focus();
+    api(`/groups/${groupId}/members`, { signal: controller.signal })
+      .then(({ members }) => setMembers(members))
+      .catch((err) => {
+        if (err.name !== 'AbortError') setError(err.message);
+      });
+    return () => controller.abort();
+  }, [groupId]);
+
+  return (
+    <Sheet open onClose={onClose} title="Members" tall>
+      <div className="group-roster" ref={listRef} tabIndex={-1}>
+        {error && <p role="alert">{error}</p>}
+        {!members && !error && <Spinner />}
+        {members?.length === 0 && <p className="dim">No members yet.</p>}
+        {members?.map((member) => (
+          <Link key={member.id} to={`/u/${member.username}`} className="group-roster-member">
+            <Avatar user={member} size={40} />
+            <span className="group-roster-name">
+              <strong>{member.business_name || member.name}</strong>
+              <small>
+                {member.id === viewer ? 'You' : `@${member.username}`}
+                {member.role === 'owner' && ' · Host'}
+              </small>
+            </span>
+            {!!member.connected && <span className="group-roster-connected">Connected</span>}
+          </Link>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
 export default function GroupDetail() {
   const { id } = useParams();
-  const { center, showToast } = useApp();
+  const { center, me, showToast } = useApp();
   const [g, setG] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [rosterFor, setRosterFor] = useState(null);
+  const rosterButton = useRef(null);
 
   useEffect(() => {
     setG(null);
@@ -192,14 +234,17 @@ export default function GroupDetail() {
           {g.category} · {g.place} · {km(g.dist)} away
         </div>
         {g.description && <p>{g.description}</p>}
-        <div className="group-count">
+        <button type="button" className="group-count" ref={rosterButton}
+          aria-haspopup="dialog" aria-label={`View ${plural(g.member_count, 'member')}`}
+          onClick={() => setRosterFor(id)}>
           <span className="faces">
             {g.members.slice(0, 5).map((u) => (
               <Avatar key={u.username} user={u} size={24} />
             ))}
           </span>
           {plural(g.member_count, 'member')}
-        </div>
+          <Icon name="chevronRight" size={14} />
+        </button>
         <div className="group-actions">
           {g.is_member ? (
             <button className="btn soft" onClick={toggle} disabled={busy || g.is_owner}>
@@ -236,18 +281,12 @@ export default function GroupDetail() {
         </section>
       )}
 
-      <section className="members">
-        <h3 className="section-title pad">Members</h3>
-        <div className="member-scroll">
-          {g.members.map((u) => (
-            <Link to={`/u/${u.username}`} key={u.id} className="member">
-              <Avatar user={u} size={48} />
-              <span>{u.name.split(' ')[0]}</span>
-              {u.role === 'owner' && <small>Host</small>}
-            </Link>
-          ))}
-        </div>
-      </section>
+      {rosterFor === id && (
+        <GroupRoster groupId={id} viewer={me.id} onClose={() => {
+          setRosterFor(null);
+          rosterButton.current?.focus({ preventScroll: true });
+        }} />
+      )}
 
       <section>
         <h3 className="section-title pad">Neighs</h3>

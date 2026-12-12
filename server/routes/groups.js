@@ -104,6 +104,23 @@ r.get('/groups/:id', (req, res) => {
   });
 });
 
+r.get('/groups/:id/members', (req, res) => {
+  const group = loadGroup(req);
+  const viewer = req.user.id;
+  const members = db.prepare(`
+    SELECT u.id, u.username, u.name, u.avatar, u.business_name, m.role,
+      t.id IS NOT NULL AS connected
+    FROM group_members m
+    JOIN users u ON u.id = m.user_id
+    LEFT JOIN chat_threads t
+      ON t.low = min(:viewer, u.id) AND t.high = max(:viewer, u.id)
+      AND t.state = 'accepted'
+    WHERE m.group_id = :groupId
+    ORDER BY m.role = 'owner' DESC, m.joined_at, u.id
+  `).all({ viewer, groupId: group.id });
+  res.json({ members });
+});
+
 r.post('/groups/:id/join', (req, res) => {
   const g = loadGroup(req);
   if (g.is_member) {
