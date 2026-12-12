@@ -117,6 +117,7 @@ function ChatPage({username}){
       {r.state==='pending'&&r.starter!==me.id&&buttons(r.username)}</article>)}</section>;
   }
   const rows=Array.isArray(data)?data:[];
+  const archived=rows.filter(r=>r.archived);
   const selected=rows.find(r=>r.username===optionsFor && r.state==='accepted');
   const canWrite=data&&['accepted','new'].includes(data.state);
   return <div className="page dm-page"><TopBar back title={username?(data?.peer.name||'Chat'):'Chats'}/><div className="dm-content">
@@ -127,9 +128,15 @@ function ChatPage({username}){
         <input aria-label="Neighbour username" placeholder="Neighbour’s @username" value={lookup} onChange={e=>setLookup(e.target.value)}/><button className="btn soft sm" disabled={!lookup.trim()}>New chat</button>
       </form>
       {group('Introductions',rows.filter(r=>r.state==='pending'&&r.starter!==me.id))}
-      {group('Pinned',rows.filter(r=>r.pinned))}
-      {group('Conversations',rows.filter(r=>r.state==='accepted'&&!r.pinned))}
+      {group('Pinned',rows.filter(r=>!r.archived&&r.pinned))}
+      {group('Conversations',rows.filter(r=>r.state==='accepted'&&!r.archived&&!r.pinned))}
       {group('Awaiting a reply',rows.filter(r=>r.state==='pending'&&r.starter===me.id))}
+      {archived.length>0 && <details className="dm-group">
+        <summary>Archived chats ({archived.length})</summary>
+        {archived.map(row=><article className="dm-row" key={row.username}>
+          <div><ConversationLink row={row} onOptions={showOptions}/></div>
+        </article>)}
+      </details>}
       {data&&!rows.length&&<p className="dim">Send a neighbour a short introduction to start a chat.</p>}
     </>}
     {username&&data&&<>
@@ -148,7 +155,12 @@ function ChatPage({username}){
       {selected && <div className="menu-list"><button autoFocus disabled={busy} onClick={() => {
         const pinned = !selected.pinned;
         change('/chats/'+selected.username+'/pin','PUT',{pinned},closeOptions);
-      }}><Icon name="bookmark" size={19}/>{selected.pinned ? 'Unpin chat' : 'Pin chat'}</button></div>}
+      }}><Icon name="bookmark" size={19}/>{selected.pinned ? 'Unpin chat' : 'Pin chat'}</button>
+        <button disabled={busy} onClick={()=>change('/chats/'+encodeURIComponent(selected.username)+'/archive','PUT',
+          {archived:!selected.archived},closeOptions)}>
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg>
+          {selected.archived ? 'Unarchive chat' : 'Archive chat'}
+        </button></div>}
     </Sheet>
   </div>;
 }

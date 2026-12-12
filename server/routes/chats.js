@@ -23,6 +23,11 @@ db.exec(`
     thread INTEGER NOT NULL REFERENCES chat_threads(id) ON DELETE CASCADE,
     PRIMARY KEY(owner,thread)
   );
+  CREATE TABLE IF NOT EXISTS chat_archives (
+    owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    thread INTEGER NOT NULL REFERENCES chat_threads(id) ON DELETE CASCADE,
+    PRIMARY KEY(owner,thread)
+  );
 `);
 function transaction(work) {
   db.exec('BEGIN IMMEDIATE');
@@ -53,11 +58,12 @@ export function seedDemoChats() {
 router.use('/chats',requireAuth,requireMember);
 router.get('/chats',(req,res)=>{
   const id=req.user.id;
-  res.json(db.prepare(`SELECT u.username,u.name,u.avatar,t.state,t.starter,e.body,e.sent_at,p.owner IS NOT NULL AS pinned
+  res.json(db.prepare(`SELECT u.username,u.name,u.avatar,t.state,t.starter,e.body,e.sent_at,p.owner IS NOT NULL AS pinned, a.owner IS NOT NULL AS archived
     FROM chat_threads t JOIN users u ON u.id=CASE WHEN t.low=? THEN t.high ELSE t.low END
     JOIN chat_entries e ON e.id=(SELECT max(id) FROM chat_entries WHERE thread=t.id)
     LEFT JOIN chat_pins p ON p.thread=t.id AND p.owner=?
-    WHERE (t.low=? OR t.high=?) AND t.state!='dismissed' ORDER BY e.id DESC`).all(id,id,id,id));
+    LEFT JOIN chat_archives a ON a.thread=t.id AND a.owner=?
+    WHERE (t.low=? OR t.high=?) AND t.state!='dismissed' ORDER BY e.id DESC`).all(id,id,id,id,id));
 });
 router.use('/chats/:username',(req,res,next)=>{
   const peer=db.prepare("SELECT id,name,username,avatar FROM users WHERE username=? AND access!='lister'").get(req.params.username);
@@ -94,5 +100,16 @@ router.put('/chats/:username/pin',(req,res)=>{
   if(req.chat?.state!=='accepted'||typeof req.body?.pinned!=='boolean')return res.status(400).json({error:'Pin an accepted conversation.'});
   const sql=req.body.pinned?'INSERT OR IGNORE INTO chat_pins(owner,thread) VALUES(?,?)':'DELETE FROM chat_pins WHERE owner=? AND thread=?';
   db.prepare(sql).run(req.user.id,req.chat.id);res.json({ok:true});
+});
+router.put('/chats/:username/archive', (req, res) => {
+  const archived = req.body?.archived;
+  if (req.chat?.state !== 'accepted' || typeof archived !== 'boolean') {
+    return res.status(400).json({ error: 'Archive an accepted conversation.' });
+  }
+  const sql = archived
+    ? 'INSERT OR IGNORE INTO chat_archives(owner,thread) VALUES(?,?)'
+    : 'DELETE FROM chat_archives WHERE owner=? AND thread=?';
+  db.prepare(sql).run(req.user.id, req.chat.id);
+  res.json({ ok: true });
 });
 export default router;
